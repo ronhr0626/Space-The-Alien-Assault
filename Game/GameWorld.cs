@@ -256,7 +256,7 @@ public class GameWorld
         {
             _ufoTimer -= dt;
             if (_ufoTimer <= 0 && Fleet != null && Fleet.AliveCount > 6)
-                Ufo = new Ufo(_rng.Next(2) == 0 ? 1 : -1, UfoPoints[_rng.Next(UfoPoints.Length)]);
+                              Ufo = new Ufo(_rng.Next(2) == 0 ? 1 : -1, 150 * Level); // space whale: 150 points per wave level
             return;
         }
 
