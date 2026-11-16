@@ -1,0 +1,242 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace SpaceInvaders.Game;
+
+// One alien in the diving squad
+public class Diver
+{
+    public enum DiverState { Home, Diving, Returning }
+
+    public int Type { get; }
+    public double HomeOffsetX { get; }   // place in the pyramid, relative to the squad's center
+    public double HomeOffsetY { get; }
+
+    public double X { get; set; }
+    public double Y { get; set; }
+    public bool Alive { get; set; } = true;
+    public DiverState State { get; set; } = DiverState.Home;
+
+    // Dive path
+    public double DiveTime { get; set; }
+    public double StartX { get; set; }
+    public double StartY { get; set; }
+    public double TargetX { get; set; }
+    public int Swing { get; set; }        // 1 or -1: which way the curve bends
+    public bool HasFired { get; set; }
+
+    public Diver(int type, double homeOffsetX, double homeOffsetY)
+    {
+        Type = type;
+        HomeOffsetX = homeOffsetX;
+        HomeOffsetY = homeOffsetY;
+    }
+
+    public Sprite[] Frames => Type switch
+    {
+        0 => Sprites.AlienA,
+        1 => Sprites.AlienB,
+        _ => Sprites.AlienC,
+    };
+
+    public double Width => Frames[0].Width * Sprites.AlienPixel;
+    public double Height => Frames[0].Height * Sprites.AlienPixel;
+    public Hitbox Hitbox => new(X, Y, Width, Height);
+
+    public bool IsDiving => State == DiverState.Diving;
+
+    // Same points as in the fleet, but double while diving
+    public int Points
+    {
+        get
+        {
+            int basePoints = Type switch { 0 => 30, 1 => 20, _ => 10 };
+            return IsDiving ? basePoints * 2 : basePoints;
+        }
+    }
+}
+
+// The first part of every wave: a pyramid of aliens that sways at the top
+// and sends aliens diving down at the player one by one.
+// Wave 1 has rows of 5, 4, 3. Each new wave adds a wider row on top (6, 5, 4, 3 ...).
+public class DiverSquad
+{
+    private const double SpacingX = 26;
+    private const double SpacingY = 20;
+    private const double TopY = 50;
+    private const double ReturnSpeed = 90;     // pixels per second when flying back to the pyramid
+    private const int SmallestRow = 3;
+    private const int MaxTopRow = 9;
+
+    private readonly int _level;
+    private double _time;
+    private double _diveTimer;
+    private double _frameTimer;
+
+    public List<Diver> Divers { get; } = new();
+    public int Frame { get; private set; }
+
+    // Bullets fired this frame. GameWorld collects them after Update.
+    public List<Bullet> NewShots { get; } = new();
+
+    public DiverSquad(int level)
+    {
+        _level = level;
+
+        int topRow = Math.Min(4 + level, MaxTopRow); // wave 1 = 5, wave 2 = 6 ...
+        int rowCount = topRow - SmallestRow + 1;
+
+        for (int row = 0; row < rowCount; row++)
+        {
+            int count = topRow - row;
+            int type = row == 0 ? 0 : row < rowCount - 1 ? 1 : 2; // top row = 30p, bottom row = 10p
+            double rowWidth = (count - 1) * SpacingX;
+
+            for (int i = 0; i < count; i++)
+            {
+                var diver = new Diver(type, -rowWidth / 2 + i * SpacingX, row * SpacingY);
+                Divers.Add(diver);
+            }
+        }
+
+        ResetDiveTimer(new Random());
+        PlaceAtHome();
+    }
+
+    // Difficulty per wave. Wave 1 is slow and gentle, then it speeds up.
+    private double DiveDuration => Math.Max(2.0, 4.0 - (_level - 1) * 0.4);      // seconds for one dive (lower = faster)
+    private double DiveShotSpeed => Math.Min(190, 100 + (_level - 1) * 15);      // speed of the bullet they drop
+    private int MaxDivingAtOnce => Math.Min(_level, 4);                           // wave 1 = one at a time
+
+    public IEnumerable<Diver> Alive => Divers.Where(d => d.Alive);
+    public int AliveCount => Divers.Count(d => d.Alive);
+    public bool IsCleared => AliveCount == 0;
+
+    // Center of the pyramid. It sways slowly from side to side.
+    private double CenterX => GameConfig.Width / 2 + Math.Sin(_time * 0.7) * 60;
+
+    public void Update(double dt, double playerCenterX, Random rng)
+    {
+        NewShots.Clear();
+        if (IsCleared) return;
+
+        _time += dt;
+
+        // Walking animation
+        _frameTimer += dt;
+        if (_frameTimer > 0.4)
+        {
+            _frameTimer = 0;
+            Frame = 1 - Frame;
+        }
+
+        // Start a new dive now and then
+        _diveTimer -= dt;
+        if (_diveTimer <= 0)
+        {
+            ResetDiveTimer(rng);
+            StartDive(playerCenterX, rng);
+        }
+
+        foreach (var diver in Alive)
+        {
+            switch (diver.State)
+            {
+                case Diver.DiverState.Home:
+                    diver.X = CenterX + diver.HomeOffsetX - diver.Width / 2;
+                    diver.Y = TopY + diver.HomeOffsetY;
+                    break;
+
+                case Diver.DiverState.Diving:
+                    UpdateDive(diver, dt);
+                    break;
+
+                case Diver.DiverState.Returning:
+                    UpdateReturn(diver, dt);
+                    break;
+            }
+        }
+    }
+
+    // Returns the diver hit by a shot, or null
+    public Diver? HitTest(Hitbox shot) => Alive.FirstOrDefault(d => d.Hitbox.Intersects(shot));
+
+    // Pick a random alien that is sitting in the pyramid and send it down
+    private void StartDive(double playerCenterX, Random rng)
+    {
+        if (Alive.Count(d => d.IsDiving) >= MaxDivingAtOnce) return;
+
+        var candidates = Alive.Where(d => d.State == Diver.DiverState.Home).ToList();
+        if (candidates.Count == 0) return;
+
+        var diver = candidates[rng.Next(candidates.Count)];
+        diver.State = Diver.DiverState.Diving;
+        diver.DiveTime = 0;
+        diver.StartX = diver.X;
+        diver.StartY = diver.Y;
+        diver.TargetX = playerCenterX - diver.Width / 2;
+        diver.Swing = diver.StartX < playerCenterX ? -1 : 1;
+        diver.HasFired = false;
+    }
+
+    // Curved path from the pyramid down past the player
+    private void UpdateDive(Diver diver, double dt)
+    {
+        diver.DiveTime += dt;
+        double p = diver.DiveTime / DiveDuration; // 0 = start, 1 = below the screen
+
+        double endY = GameConfig.Height + 20;
+        diver.Y = diver.StartY + (endY - diver.StartY) * p;
+        diver.X = diver.StartX + (diver.TargetX - diver.StartX) * p
+                  + Math.Sin(p * Math.PI) * 70 * diver.Swing;
+
+        // Fire once on the way down
+        if (!diver.HasFired && p > 0.3)
+        {
+            diver.HasFired = true;
+            NewShots.Add(new Bullet(diver.X + diver.Width / 2, diver.Y + diver.Height, DiveShotSpeed));
+        }
+
+        // Missed: come back in from the top
+        if (p >= 1)
+        {
+            diver.State = Diver.DiverState.Returning;
+            diver.X = CenterX + diver.HomeOffsetX - diver.Width / 2;
+            diver.Y = -diver.Height;
+        }
+    }
+
+    // Fly straight back down to its place in the pyramid
+    private void UpdateReturn(Diver diver, double dt)
+    {
+        double homeX = CenterX + diver.HomeOffsetX - diver.Width / 2;
+        double homeY = TopY + diver.HomeOffsetY;
+
+        diver.X = homeX;
+        diver.Y += ReturnSpeed * dt;
+
+        if (diver.Y >= homeY)
+        {
+            diver.Y = homeY;
+            diver.State = Diver.DiverState.Home;
+        }
+    }
+
+    private void PlaceAtHome()
+    {
+        foreach (var diver in Divers)
+        {
+            diver.X = CenterX + diver.HomeOffsetX - diver.Width / 2;
+            diver.Y = TopY + diver.HomeOffsetY;
+        }
+    }
+
+    // Faster dives on higher waves and when few aliens are left
+    private void ResetDiveTimer(Random rng)
+    {
+        double baseTime = Math.Max(0.6, 2.6 - (_level - 1) * 0.35);   // wave 1: about every 2.6 seconds
+        if (AliveCount > 0 && AliveCount <= 3) baseTime *= 0.6;
+        _diveTimer = baseTime * (0.6 + rng.NextDouble() * 0.8);
+    }
+}
