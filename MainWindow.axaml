@@ -50,7 +50,7 @@
             <Panel Width="640" Height="360">
 
                 <!-- ============ START SCREEN ============ -->
-                <Grid x:Name="StartScreen" Background="#D8000000" RowDefinitions="Auto,*,Auto">
+                <Grid x:Name="StartScreen" Background="Transparent" RowDefinitions="Auto,*,Auto">
 
                     <StackPanel Grid.Row="0" Margin="0,14,0,0" HorizontalAlignment="Center">
                         <TextBlock Text="SPACE: THE ALIEN ASSAULT" FontSize="28" FontWeight="Bold"
@@ -117,7 +117,7 @@
                 </Grid>
 
                 <!-- ============ GAME OVER SCREEN ============ -->
-                <Grid x:Name="GameOverScreen" IsVisible="False" Background="#D8000000" RowDefinitions="Auto,*,Auto">
+                <Grid x:Name="GameOverScreen" IsVisible="False" Background="Transparent" RowDefinitions="Auto,*,Auto">
 
                     <StackPanel Grid.Row="0" Margin="0,16,0,0" HorizontalAlignment="Center" Spacing="2">
                         <TextBlock Text="GAME OVER" FontSize="32" FontWeight="Bold" Foreground="#FF4D4D"
@@ -170,4 +170,4 @@
             </Panel>
         </Viewbox>
     </Grid>
-</Window>
+</Window>       

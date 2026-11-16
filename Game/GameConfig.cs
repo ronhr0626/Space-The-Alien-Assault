@@ -9,7 +9,7 @@ public static class GameConfig
 
     public const double GroundY = 338;      // the green line at the bottom
     public const double PlayerY = 318;      // top of the player ship
-    public const double BunkerY = 282;      // top of the bunkers
+    public const double BunkerBottomY = 310; // where the igloos stand (they grow upwards)
     public const double UfoY = 26;          // the mystery ship flies here
 
     public const double SidePadding = 10;   // how close things may get to the screen edge

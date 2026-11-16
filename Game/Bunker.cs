@@ -1,55 +1,97 @@
 using System;
+using System.Collections.Generic;
 
 namespace SpaceInvaders.Game;
 
-// A shield the player can hide behind. It is made of small blocks that break when hit.
+// An ice igloo shield the player can hide behind. It is made of small blocks that break when hit.
+// Each wave level gives a thicker igloo (one extra row per level, max level 8).
 public class Bunker
 {
     public const double CellSize = 2;
+    public const int MaxLevel = 8;
 
-    private static readonly string[] Shape =
+    // Level 1 igloo. '#' = ice brick, '+' = darker seam (both solid), '.' = empty.
+    private static readonly string[] BaseShape =
     {
-        "....##########....",
-        "..##############..",
-        ".################.",
-        "##################",
-        "##################",
-        "##################",
-        "##################",
-        "#####........#####",
-        "####..........####",
-        "###............###",
+        "........##+####+##........",
+        "......####+####+####......",
+        "....++++++++++++++++++....",
+        "..+####+####+####+####+#..",
+        ".#+####+####+####+####+##.",
+        "+++++++++........+++++++++",
+        "+####+##..........##+####+",
+        "+####+#............#+####+",
     };
 
-    public static int Columns => Shape[0].Length;
-    public static int RowCount => Shape.Length;
-    public static double Width => Columns * CellSize;
-    public static double Height => RowCount * CellSize;
+    // Rows added in the middle for higher levels
+    private const string BrickRowA = ".#+####+####+####+####+##.";
+    private const string BrickRowB = ".####+####+####+####+####.";
+    private const string SeamRow   = ".++++++++++++++++++++++++.";
 
-    private readonly bool[,] _cells = new bool[Shape.Length, Shape[0].Length];
+    public static int Columns => BaseShape[0].Length;
+
+    // Builds the igloo shape for a level: level 1 = 8 rows, level 8 = 15 rows
+    public static string[] ShapeFor(int level)
+    {
+        level = Math.Clamp(level, 1, MaxLevel);
+
+        var extra = new List<string>();
+        int band = 0;
+        for (int i = 0; i < level - 1; i++)
+        {
+            if (i % 3 == 2)
+            {
+                band++;
+                extra.Add(SeamRow);
+            }
+            else
+            {
+                extra.Add(band % 2 == 0 ? BrickRowB : BrickRowA);
+            }
+        }
+
+        var rows = new List<string>();
+        rows.AddRange(BaseShape[..5]);   // top of the dome
+        rows.AddRange(extra);            // extra thickness
+        rows.AddRange(BaseShape[5..]);   // entrance part
+        return rows.ToArray();
+    }
+
+    private readonly string[] _shape;
+    private readonly bool[,] _cells;
+
+    public int Level { get; }
+    public int RowCount => _shape.Length;
+    public double Width => Columns * CellSize;
+    public double Height => RowCount * CellSize;
 
     public double X { get; }
     public double Y { get; }
 
     public Hitbox Hitbox => new(X, Y, Width, Height);
 
-    public Bunker(double x, double y)
+    // centerX = middle of the igloo, bottomY = where the igloo stands
+    public Bunker(double centerX, double bottomY, int level)
     {
-        X = x;
-        Y = y;
+        Level = Math.Clamp(level, 1, MaxLevel);
+        _shape = ShapeFor(Level);
+        _cells = new bool[RowCount, Columns];
+
+        X = centerX - Width / 2;
+        Y = bottomY - Height;
 
         for (int r = 0; r < RowCount; r++)
             for (int c = 0; c < Columns; c++)
-                _cells[r, c] = Shape[r][c] == '#';
+                _cells[r, c] = _shape[r][c] != '.';
     }
 
     public bool IsSolid(int row, int col) => _cells[row, col];
 
-    // True if the full (undamaged) bunker shape has a block here. Used for the small icons.
-    public static bool ShapeHas(int row, int col) => Shape[row][col] == '#';
+    // True if this block is a seam between ice bricks (drawn darker)
+    public bool IsSeam(int row, int col) => _shape[row][col] == '+';
 
-    // Removes the top rows so only part of the bunker is built.
-    // build = 1 -> whole bunker, 0.5 -> bottom half, 0 -> nothing.
+    // Removes the top rows so only part of the igloo is built.
+    // build = 1 -> whole igloo, 0.5 -> bottom half, 0 -> nothing.
     public void BuildTo(double build)
     {
         int rowsToKeep = (int)Math.Round(RowCount * Math.Clamp(build, 0, 1));
@@ -78,7 +120,7 @@ public class Bunker
         return false;
     }
 
-    // Aliens that walk into the bunker erase it
+    // Aliens that walk into the igloo erase it
     public void Erase(Hitbox area)
     {
         if (!Hitbox.Intersects(area)) return;

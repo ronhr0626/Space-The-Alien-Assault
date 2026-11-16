@@ -349,7 +349,7 @@ public class GameWorld
         for (int i = 1; i <= 4; i++)
         {
             double centerX = GameConfig.Width / 5 * i;
-            var bunker = new Bunker(centerX - Bunker.Width / 2, GameConfig.BunkerY);
+            var bunker = new Bunker(centerX, GameConfig.BunkerBottomY, Level);
             bunker.BuildTo(build);
             Bunkers.Add(bunker);
         }

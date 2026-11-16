@@ -7,6 +7,8 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using SpaceInvaders.Game;
 
@@ -20,21 +22,40 @@ public class GameCanvas : Control
     public static readonly IBrush AlienBBrush = new SolidColorBrush(Color.Parse("#4FD8FF"));
     public static readonly IBrush AlienCBrush = new SolidColorBrush(Color.Parse("#7CFF6B"));
     public static readonly IBrush UfoBrush = new SolidColorBrush(Color.Parse("#FF4D4D"));
-    public static readonly IBrush PlayerBrush = new SolidColorBrush(Color.Parse("#3DFF8B"));
-    private static readonly IBrush BunkerBrush = new SolidColorBrush(Color.Parse("#2FD46A"));
-    private static readonly IBrush BunkerDimBrush = new SolidColorBrush(Color.Parse("#16301F"));
+    private static readonly IBrush UfoBellyBrush = new SolidColorBrush(Color.Parse("#FFB0A0"));   // the whale's light belly
+    public static readonly IBrush PlayerBrush = new SolidColorBrush(Color.Parse("#A86E10"));      // ship wings: deep amber
+    public static readonly IBrush PlayerBodyBrush = new SolidColorBrush(Color.Parse("#E8B020"));  // ship body: dark gold
+    private static readonly IBrush OutlineBrush = new SolidColorBrush(Color.Parse("#D0000000"));  // dark edge around the ship
+
+    // Igloo colors per level 1..8, light to dark: (ice brick, seam)
+    private static readonly (IBrush Main, IBrush Seam)[] ShieldColors =
+    {
+        (Solid("#E6EAF0"), Solid("#8A94A6")), // 1 Silver
+        (Solid("#8FE6FF"), Solid("#3A9BD0")), // 2 Ice blue
+        (Solid("#FFD23C"), Solid("#BE8C14")), // 3 Gold
+        (Solid("#3CE0C8"), Solid("#1C9A88")), // 4 Teal
+        (Solid("#2FD46A"), Solid("#1C8A44")), // 5 Green
+        (Solid("#FF9A3C"), Solid("#C0601C")), // 6 Orange
+        (Solid("#FF7AB8"), Solid("#C03C7A")), // 7 Pink
+        (Solid("#C080FF"), Solid("#7A40C0")), // 8 Purple
+    };
+    private static readonly IBrush BunkerDimBrush = Solid("#1A2634");
+
+    private static IBrush Solid(string hex) => new SolidColorBrush(Color.Parse(hex));
+    private static (IBrush Main, IBrush Seam) ShieldColor(int level) =>
+        ShieldColors[Math.Clamp(level, 1, Bunker.MaxLevel) - 1];
+
     private static readonly IBrush PlayerShotBrush = Brushes.White;
     private static readonly IBrush AlienShotBrush = new SolidColorBrush(Color.Parse("#FFE14D"));
     private static readonly IBrush GroundBrush = new SolidColorBrush(Color.Parse("#2FD46A"));
     private static readonly IBrush HudBrush = Brushes.White;
     private static readonly IBrush HudDimBrush = new SolidColorBrush(Color.Parse("#9AA5B1"));
     private static readonly IBrush OverlayBrush = new SolidColorBrush(Color.Parse("#B0000000"));
-    private static readonly IBrush StarBrush = new SolidColorBrush(Color.Parse("#55FFFFFF"));
 
     // Effect colors, picked by Effect.ColorIndex
     private static readonly IBrush[] EffectBrushes =
     {
-        AlienABrush, AlienBBrush, AlienCBrush, UfoBrush, AlienShotBrush, PlayerBrush,
+        AlienABrush, AlienBBrush, AlienCBrush, UfoBrush, AlienShotBrush, PlayerBodyBrush,
     };
 
     private static readonly Typeface HudFont = new("Consolas", FontStyle.Normal, FontWeight.Bold);
@@ -43,7 +64,7 @@ public class GameCanvas : Control
     private readonly InputState _input = new();
     private readonly DispatcherTimer _timer;
     private readonly Stopwatch _clock = new();
-    private readonly List<Point> _stars = new();
+    private readonly Bitmap _background;
     private TopLevel? _topLevel;
     private int _highScore;
 
@@ -56,10 +77,8 @@ public class GameCanvas : Control
 
     public GameCanvas()
     {
-        // A fixed starry background
-        var rng = new Random(7);
-        for (int i = 0; i < 80; i++)
-            _stars.Add(new Point(rng.NextDouble() * GameConfig.Width, rng.NextDouble() * GameConfig.GroundY));
+        // Background picture (16:9), stretched over the whole game screen
+        _background = new Bitmap(AssetLoader.Open(new Uri("avares://SpaceInvaders/Assets/spaceBackgroundEarth.png")));
 
         // Crisp pixel edges when scaled up
         RenderOptions.SetEdgeMode(this, EdgeMode.Aliased);
@@ -150,8 +169,8 @@ public class GameCanvas : Control
         using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offsetX, offsetY)))
         using (context.PushClip(new Rect(0, 0, GameConfig.Width, GameConfig.Height)))
         {
-            DrawStars(context);
-            if (_world == null) return; // menu: only the stars, the menu is drawn on top by XAML
+            DrawBackground(context);
+            if (_world == null) return; // menu: only the background, the menu is drawn on top by XAML
 
             DrawHud(context, _world);
             DrawBunkers(context, _world);
@@ -166,10 +185,9 @@ public class GameCanvas : Control
         }
     }
 
-    private void DrawStars(DrawingContext context)
+    private void DrawBackground(DrawingContext context)
     {
-        foreach (var star in _stars)
-            context.FillRectangle(StarBrush, new Rect(star.X, star.Y, 1, 1));
+        context.DrawImage(_background, new Rect(0, 0, GameConfig.Width, GameConfig.Height));
     }
 
     private void DrawHud(DrawingContext context, GameWorld world)
@@ -182,11 +200,14 @@ public class GameCanvas : Control
     private static void DrawBunkers(DrawingContext context, GameWorld world)
     {
         foreach (var bunker in world.Bunkers)
-            for (int r = 0; r < Bunker.RowCount; r++)
+        {
+            var colors = ShieldColor(bunker.Level);
+            for (int r = 0; r < bunker.RowCount; r++)
                 for (int c = 0; c < Bunker.Columns; c++)
                     if (bunker.IsSolid(r, c))
-                        context.FillRectangle(BunkerBrush,
+                        context.FillRectangle(bunker.IsSeam(r, c) ? colors.Seam : colors.Main,
                             new Rect(bunker.X + c * Bunker.CellSize, bunker.Y + r * Bunker.CellSize, Bunker.CellSize, Bunker.CellSize));
+        }
     }
 
     private static void DrawAliens(DrawingContext context, GameWorld world)
@@ -213,16 +234,26 @@ public class GameCanvas : Control
         _ => AlienCBrush,
     };
 
-    private static void DrawUfo(DrawingContext context, GameWorld world)
+       private static void DrawUfo(DrawingContext context, GameWorld world)
     {
-        if (world.Ufo != null)
-            SpriteRenderer.Draw(context, Sprites.Ufo, world.Ufo.X, world.Ufo.Y, Sprites.UfoPixel, UfoBrush);
+        if (world.Ufo == null) return;
+
+        SpriteRenderer.Draw(context, Sprites.Ufo, world.Ufo.X, world.Ufo.Y, Sprites.UfoPixel, UfoBrush, UfoBellyBrush);
     }
 
     private static void DrawPlayer(DrawingContext context, GameWorld world)
     {
-        if (world.PlayerVisible)
-            SpriteRenderer.Draw(context, Sprites.Player, world.Player.X, world.Player.Y, Sprites.PlayerPixel, PlayerBrush);
+        if (!world.PlayerVisible) return;
+
+        double x = world.Player.X;
+        double y = world.Player.Y;
+
+        // Dark outline: draw the ship in black slightly offset in four directions
+        foreach (var (dx, dy) in new[] { (-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0) })
+            SpriteRenderer.Draw(context, Sprites.Player, x + dx, y + dy, Sprites.PlayerPixel, OutlineBrush);
+
+        // The ship itself on top: wings + body
+        SpriteRenderer.Draw(context, Sprites.Player, x, y, Sprites.PlayerPixel, PlayerBrush, PlayerBodyBrush);
     }
 
     private static void DrawShots(DrawingContext context, GameWorld world)
@@ -261,33 +292,40 @@ public class GameCanvas : Control
         DrawText(context, world.Lives.ToString(), 10, HudBrush, 10, GameConfig.GroundY + 5);
         int icons = Math.Min(world.Lives - 1, 6);
         for (int i = 0; i < icons; i++)
-            SpriteRenderer.Draw(context, Sprites.Player, 26 + i * 22, GameConfig.GroundY + 7, 1.2, PlayerBrush);
+            SpriteRenderer.Draw(context, Sprites.Player, 26 + i * 22, GameConfig.GroundY + 7, 1.2, PlayerBrush, PlayerBodyBrush);
 
-        if (world.Squad != null) DrawShieldIcons(context, world.ShieldBuild);
+        if (world.Squad != null) DrawShieldIcons(context, world.ShieldBuild, world.Level);
 
         DrawText(context, "P = PAUSE", 9, HudDimBrush, GameConfig.Width - 70, GameConfig.GroundY + 6);
     }
 
-    // Four small bunkers under the line that fill up from the bottom as you shoot divers
-    private void DrawShieldIcons(DrawingContext context, double build)
+    // Small igloos under the ground line showing the shield being built this wave
+    private void DrawShieldIcons(DrawingContext context, double build, int level)
     {
-        const double cell = 1.1;
+        const double cell = 0.8;
         const double startX = 200;
         double y = GameConfig.GroundY + 6;
 
         DrawText(context, $"SHIELDS {build * 100:F0}%", 9, HudDimBrush, startX - 2, GameConfig.GroundY + 6);
 
-        int builtRows = (int)Math.Round(Bunker.RowCount * Math.Clamp(build, 0, 1));
+        string[] shape = Bunker.ShapeFor(level);
+        var colors = ShieldColor(level);
+        int rows = shape.Length;
+        int builtRows = (int)Math.Round(rows * Math.Clamp(build, 0, 1));
+
         for (int i = 0; i < 4; i++)
         {
             double x = startX + 80 + i * 26;
-            for (int r = 0; r < Bunker.RowCount; r++)
+            for (int r = 0; r < rows; r++)
             {
-                bool built = r >= Bunker.RowCount - builtRows;
-                var brush = built ? BunkerBrush : BunkerDimBrush;
+                bool built = r >= rows - builtRows;
                 for (int c = 0; c < Bunker.Columns; c++)
-                    if (Bunker.ShapeHas(r, c))
-                        context.FillRectangle(brush, new Rect(x + c * cell, y + r * cell, cell, cell));
+                {
+                    char ch = shape[r][c];
+                    if (ch == '.') continue;
+                    var brush = !built ? BunkerDimBrush : ch == '+' ? colors.Seam : colors.Main;
+                    context.FillRectangle(brush, new Rect(x + c * cell, y + r * cell, cell, cell));
+                }
             }
         }
     }
