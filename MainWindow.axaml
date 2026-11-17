@@ -59,7 +59,7 @@
                                    HorizontalAlignment="Center"/>
                     </StackPanel>
 
-                    <Grid Grid.Row="1" ColumnDefinitions="*,*" Margin="40,12,40,0">
+                    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="40,12,14,0">
 
                         <!-- Left: how to play and points -->
                         <StackPanel Grid.Column="0" Spacing="2">
@@ -92,8 +92,8 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <!-- Right: top 10 -->
-                        <StackPanel Grid.Column="1" Margin="30,0,0,0">
+                        <!-- Right: top 10, pushed to the right edge under the moon -->
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right">
                             <TextBlock Text="TOP 10" Classes="heading"/>
                             <ItemsControl x:Name="StartHighScoreList">
                                 <ItemsControl.ItemTemplate>
@@ -128,7 +128,7 @@
                                    FontWeight="Bold" HorizontalAlignment="Center" IsVisible="False"/>
                     </StackPanel>
 
-                    <Grid Grid.Row="1" ColumnDefinitions="*,*" Margin="40,12,40,0">
+                    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="40,12,14,0">
 
                         <!-- Left: enter name (only if the score made the list) -->
                         <StackPanel Grid.Column="0" Spacing="6">
@@ -143,8 +143,8 @@
                                        Classes="dim" IsVisible="False"/>
                         </StackPanel>
 
-                        <!-- Right: top 10 -->
-                        <StackPanel Grid.Column="1" Margin="30,0,0,0">
+                        <!-- Right: top 10, pushed to the right edge under the moon -->
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right">
                             <TextBlock Text="TOP 10" Classes="heading"/>
                             <ItemsControl x:Name="GameOverHighScoreList">
                                 <ItemsControl.ItemTemplate>
@@ -170,4 +170,4 @@
             </Panel>
         </Viewbox>
     </Grid>
-</Window>       
+</Window>

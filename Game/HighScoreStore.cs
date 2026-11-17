@@ -16,7 +16,7 @@ public record HighScoreRow(string Place, string Name, string Score);
 // The file lives in AppData, so it is never pushed to GitHub by accident.
 public static class HighScoreStore
 {
-    public const int MaxEntries = 10;
+    public const int MaxEntries = 15;
     public const int MaxNameLength = 15;
 
     private static string FilePath
