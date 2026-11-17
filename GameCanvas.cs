@@ -45,6 +45,25 @@ public class GameCanvas : Control
     private static (IBrush Main, IBrush Seam) ShieldColor(int level) =>
         ShieldColors[Math.Clamp(level, 1, Bunker.MaxLevel) - 1];
 
+    // City defense colors
+    private static readonly IBrush[] DomeBrushes = { Solid("#FF4632"), Solid("#FFA028"), Solid("#FFE150") }; // 1, 2, 3 hits left
+    private static readonly IBrush[] LineBrushes = { Solid("#503030"), Solid("#FF4646"), Solid("#FFD23C"), Solid("#2FD46A") }; // 0..3 hits left
+    private static readonly IBrush BuildingBrush = Solid("#6A7490");
+    private static readonly IBrush WindowBrush = Solid("#FFE070");
+    private static readonly IBrush FoundationBrush = Solid("#8C94AC");
+    private static readonly IBrush BeamBrush = Solid("#FF5A5A");
+    private static readonly IBrush AimDotBrush = Solid("#A0FFFFFF");
+    private static readonly IBrush AlienADimBrush = Solid("#70FF5FD7");   // see-through while building up
+    private static readonly IBrush AlienBDimBrush = Solid("#704FD8FF");
+    private static readonly IBrush AlienCDimBrush = Solid("#707CFF6B");
+    private static readonly (IBrush Main, IBrush Belly)[] WhaleColors =
+    {
+        (Solid("#FF4D4D"), Solid("#FFB0A0")), // Red: slow
+        (Solid("#4DA6FF"), Solid("#B0D8FF")), // Blue: fast
+        (Solid("#C080FF"), Solid("#E8D0FF")), // Purple: very fast
+        (Solid("#FFD23C"), Solid("#FFF0A0")), // Gold: clears the screen
+    };
+
     private static readonly IBrush PlayerShotBrush = Brushes.White;
     private static readonly IBrush AlienShotBrush = new SolidColorBrush(Color.Parse("#FFE14D"));
     private static readonly IBrush GroundBrush = new SolidColorBrush(Color.Parse("#2FD46A"));
@@ -174,6 +193,7 @@ public class GameCanvas : Control
 
             DrawHud(context, _world);
             DrawBunkers(context, _world);
+            DrawCityDefense(context, _world);
             DrawAliens(context, _world);
             DrawUfo(context, _world);
             DrawPlayer(context, _world);
@@ -210,6 +230,100 @@ public class GameCanvas : Control
         }
     }
 
+    // Part 3: cities, cannons, whales, beams and cannon shots
+    private static void DrawCityDefense(DrawingContext context, GameWorld world)
+    {
+        var defense = world.Defense;
+        if (defense == null) return;
+
+        foreach (var city in world.Cities) DrawCity(context, city);
+
+        // Cannons: base, barrel turned to the aim angle, and faint dots showing where the shots go
+        double dirX = Math.Sin(defense.Aim);
+        double dirY = -Math.Cos(defense.Aim);
+        foreach (double x in CityDefense.CannonX)
+        {
+            var sprite = CityDefense.CannonBase;
+            SpriteRenderer.Draw(context, sprite, x - sprite.Width * 1.5 / 2, CityDefense.CannonY, 1.5, PlayerBodyBrush);
+
+            for (double d = 0; d <= CityDefense.BarrelLength; d += 1)
+                context.FillRectangle(PlayerBodyBrush, new Rect(x + dirX * d - 1, CityDefense.CannonY + dirY * d - 1, 2, 2));
+
+            for (double d = 16; d <= 90; d += 8)
+                context.FillRectangle(AimDotBrush, new Rect(x + dirX * d - 0.75, CityDefense.CannonY + dirY * d - 0.75, 1.5, 1.5));
+        }
+
+        // Whales face the way they swim
+        foreach (var whale in defense.Whales)
+        {
+            var sprite = whale.Direction > 0 ? CityDefense.WhaleSprite : CityDefense.WhaleSpriteLeft;
+            var colors = WhaleColors[(int)whale.Kind];
+            SpriteRenderer.Draw(context, sprite, whale.X, whale.Y, Whale.Pixel, colors.Main, colors.Belly);
+        }
+
+        // The aliens the whales drop: dim and growing while they wait, full color when they attack
+        var raiders = defense.Raiders;
+        foreach (var alien in raiders.Alive)
+        {
+            var sprite = alien.Frames[raiders.Frame];
+            if (raiders.IsActive)
+                SpriteRenderer.Draw(context, sprite, alien.X, alien.Y, Sprites.AlienPixel, AlienBrush(alien.Type));
+            else
+                DrawBuilding(context, sprite, alien.X, alien.Y, raiders.BuildProgress(alien), AlienDimBrush(alien.Type));
+        }
+
+        foreach (var beam in defense.Beams)
+            context.FillRectangle(BeamBrush, new Rect(beam.X, beam.Y, Bullet.Width, Bullet.Height));
+
+        foreach (var shot in defense.Shots)
+            context.FillRectangle(PlayerShotBrush, new Rect(shot.X - CannonShot.Size / 2, shot.Y - CannonShot.Size / 2, CannonShot.Size, CannonShot.Size));
+    }
+
+    // Draws only the bottom part of a sprite, growing upwards as progress goes from 0 to 1
+    private static void DrawBuilding(DrawingContext context, Sprite sprite, double x, double y, double progress, IBrush brush)
+    {
+        int visibleRows = (int)Math.Ceiling(sprite.Height * Math.Clamp(progress, 0, 1));
+        int firstRow = sprite.Height - visibleRows;
+        foreach (var (row, col, length) in sprite.Runs)
+        {
+            if (row < firstRow) continue;
+            context.FillRectangle(brush, new Rect(x + col * Sprites.AlienPixel, y + row * Sprites.AlienPixel,
+                length * Sprites.AlienPixel, Sprites.AlienPixel));
+        }
+    }
+
+    private static IBrush AlienDimBrush(int type) => type switch
+    {
+        0 => AlienADimBrush,
+        1 => AlienBDimBrush,
+        _ => AlienCDimBrush,
+    };
+
+    private static void DrawCity(DrawingContext context, City city)
+    {
+        // The green line shows how many hits the city can still take
+        var line = city.LineBox;
+        context.FillRectangle(LineBrushes[Math.Clamp(city.LineHp, 0, City.MaxLineHp)], new Rect(line.X, line.Y, line.Width, line.Height));
+        if (city.IsDestroyed) return;
+
+        for (int r = 0; r < City.Rows; r++)
+            for (int c = 0; c < City.Columns; c++)
+            {
+                IBrush? brush = city.TypeAt(r, c) switch
+                {
+                    City.CellType.Dome => DomeBrushes[Math.Clamp(city.HpAt(r, c), 1, City.MaxDomeHp) - 1],
+                    City.CellType.Building => BuildingBrush,
+                    City.CellType.Window => city.IsIntact ? WindowBrush : BuildingBrush,   // lights go out when hit
+                    City.CellType.Foundation => FoundationBrush,
+                    _ => null,
+                };
+                if (brush == null) continue;
+
+                context.FillRectangle(brush,
+                    new Rect(city.X + c * City.CellSize, city.Y + r * City.CellSize, City.CellSize, City.CellSize));
+            }
+    }
+
     private static void DrawAliens(DrawingContext context, GameWorld world)
     {
         // Part 1: the diving squad
@@ -234,7 +348,7 @@ public class GameCanvas : Control
         _ => AlienCBrush,
     };
 
-       private static void DrawUfo(DrawingContext context, GameWorld world)
+    private static void DrawUfo(DrawingContext context, GameWorld world)
     {
         if (world.Ufo == null) return;
 
@@ -295,6 +409,14 @@ public class GameCanvas : Control
             SpriteRenderer.Draw(context, Sprites.Player, 26 + i * 22, GameConfig.GroundY + 7, 1.2, PlayerBrush, PlayerBodyBrush);
 
         if (world.Squad != null) DrawShieldIcons(context, world.ShieldBuild, world.Level);
+        if (world.Defense != null)
+        {
+            DrawText(context, $"CITIES {world.CitiesStanding}/{world.Cities.Count}", 9, HudDimBrush, 198, GameConfig.GroundY + 6);
+            DrawText(context, $"WHALES {world.Defense.WhalesLeft}", 9, HudDimBrush, 290, GameConfig.GroundY + 6);
+            DrawText(context, $"ALIENS {world.Defense.Raiders.AliveCount}", 9, HudDimBrush, 350, GameConfig.GroundY + 6);
+            if (world.Defense.Escaped > 0)
+                DrawText(context, $"ESCAPED {world.Defense.Escaped}", 9, UfoBrush, 412, GameConfig.GroundY + 6);
+        }
 
         DrawText(context, "P = PAUSE", 9, HudDimBrush, GameConfig.Width - 70, GameConfig.GroundY + 6);
     }

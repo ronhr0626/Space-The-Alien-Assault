@@ -5,7 +5,8 @@ using System.Linq;
 namespace SpaceInvaders.Game;
 
 // All the game rules. Knows nothing about drawing or windows.
-// Every wave has two parts: first a diving squad (Squad), then the marching fleet (Fleet).
+// Every wave has three parts: a diving squad (Squad), the marching fleet (Fleet),
+// and then the city defense (Defense) with the 5 cities and 3 cannons.
 public class GameWorld
 {
     private const double PlayerShotSpeed = -320;
@@ -13,8 +14,11 @@ public class GameWorld
     private const double RespawnTime = 0.8;
     private const double GameOverDelay = 1.5;
     private const double BannerTime = 2.0;
+    private const int CityCount = 5;
+    private const int CityRebuildEvery = 3000;   // points needed to rebuild a destroyed city
+    private const int IntactCityBonus = 500;
+    private const int DamagedCityBonus = 100;
 
-    private static readonly int[] UfoPoints = { 50, 100, 150, 300 };
 
     private readonly Random _rng = new();
     private double _respawnTimer;    // > 0 while the player is exploding
@@ -23,10 +27,14 @@ public class GameWorld
     private double _ufoTimer;
     private int _nextExtraLife = GameConfig.ExtraLifeEvery;
     private int _diversShot;          // divers shot this wave, used to build the bunkers
+    private int _nextCityRebuild = CityRebuildEvery;
+    private string? _queuedBanner;    // shown right after the current banner
 
     public Player Player { get; } = new();
     public DiverSquad? Squad { get; private set; }    // part 1 of the wave (null when done)
     public AlienFleet? Fleet { get; private set; }    // part 2 of the wave (null until the squad is cleared)
+    public CityDefense? Defense { get; private set; } // part 3 of the wave (null until the fleet is cleared)
+    public List<City> Cities { get; } = new();        // kept for the whole game, damage stays between waves
     public List<Bunker> Bunkers { get; } = new();
     public Bullet? PlayerShot { get; private set; }   // only one player shot at a time, like the original
     public List<Bullet> AlienShots { get; } = new();
@@ -47,13 +55,22 @@ public class GameWorld
         ? 0
         : (double)_diversShot / Squad.Divers.Count;
 
-    public bool PlayerVisible => _respawnTimer <= 0 && _gameOverTimer <= 0 && !IsOver;
+    public bool PlayerVisible => _respawnTimer <= 0 && _gameOverTimer <= 0 && !IsOver && Defense == null;
+
+    public int CitiesStanding => Cities.Count(c => !c.IsDestroyed);
 
     public GameWorld()
     {
         Squad = new DiverSquad(Level);
         ResetUfoTimer();
         ResetAlienFireTimer();
+
+        // 5 cities spread over the ground, with room for the cannons between them
+        for (int i = 0; i < CityCount; i++)
+            Cities.Add(new City(110 + i * 105, GameConfig.GroundY - 3));
+
+        // Test mode: jump straight to the city defense
+        if (GameConfig.CityOnly) StartCityPhase();
     }
 
     public void Update(double dt, InputState input)
@@ -74,6 +91,12 @@ public class GameWorld
         if (BannerTimer > 0)
         {
             BannerTimer -= dt;
+            if (BannerTimer <= 0 && _queuedBanner != null)
+            {
+                BannerText = _queuedBanner;
+                BannerTimer = BannerTime;
+                _queuedBanner = null;
+            }
             return;
         }
 
@@ -82,6 +105,13 @@ public class GameWorld
         {
             _respawnTimer -= dt;
             if (_respawnTimer <= 0) Player.Reset();
+            return;
+        }
+
+        // Part 3: the city defense has its own controls (three cannons)
+        if (Defense != null)
+        {
+            UpdateDefense(dt, input);
             return;
         }
 
@@ -96,9 +126,31 @@ public class GameWorld
         if (Fleet != null) UpdateUfo(dt);
         CheckExtraLife();
 
-        // Squad gone -> the fleet arrives. Fleet gone -> next wave.
+        // Squad gone -> the fleet arrives. Fleet gone -> defend the cities.
         if (Squad != null && Squad.IsCleared) StartFleetPhase();
-        else if (Fleet != null && Fleet.IsCleared) StartNextWave();
+        else if (Fleet != null && Fleet.IsCleared) StartCityPhase();
+    }
+
+    private void UpdateDefense(double dt, InputState input)
+    {
+        if (Defense == null) return;
+
+        Defense.Update(dt, input, _rng);
+        Score += Defense.PointsEarned;
+        Effects.AddRange(Defense.NewEffects);
+        CheckExtraLife();
+
+        // All cities gone: the game is lost
+        if (Defense.AllCitiesDestroyed)
+        {
+            Lives = 0;
+            BannerText = "THE CITIES HAVE FALLEN";
+            BannerTimer = GameOverDelay + 1.0;
+            _gameOverTimer = GameOverDelay + 1.0;
+            return;
+        }
+
+        if (Defense.IsCleared) EndCityPhase();
     }
 
     private void UpdatePlayer(double dt, InputState input)
@@ -256,7 +308,7 @@ public class GameWorld
         {
             _ufoTimer -= dt;
             if (_ufoTimer <= 0 && Fleet != null && Fleet.AliveCount > 6)
-                              Ufo = new Ufo(_rng.Next(2) == 0 ? 1 : -1, 150 * Level); // space whale: 150 points per wave level
+                Ufo = new Ufo(_rng.Next(2) == 0 ? 1 : -1, 150 * Level); // space whale: 150 points per wave level
             return;
         }
 
@@ -312,11 +364,60 @@ public class GameWorld
         BannerTimer = 1.5;
     }
 
+    // Part 3 of the wave: the whales attack the cities
+    private void StartCityPhase()
+    {
+        Squad = null;
+        Fleet = null;
+        Bunkers.Clear();
+        PlayerShot = null;
+        AlienShots.Clear();
+        Ufo = null;
+        Defense = new CityDefense(Level, Cities);
+
+        BannerText = "HERE COME THE MOTHERSHIPS!";
+        BannerTimer = BannerTime;
+    }
+
+    // Bonus for every city still standing, fix the domes, maybe rebuild a city
+    private void EndCityPhase()
+    {
+        int bonus = 0;
+        foreach (var city in Cities)
+        {
+            if (city.IsDestroyed) continue;
+            bonus += city.IsIntact ? IntactCityBonus : DamagedCityBonus;
+            city.RestoreDome();
+        }
+        Score += bonus;
+
+        // Every CityRebuildEvery points: one destroyed city is built again
+        bool rebuilt = false;
+        while (Score >= _nextCityRebuild)
+        {
+            _nextCityRebuild += CityRebuildEvery;
+            var ruin = Cities.FirstOrDefault(c => c.IsDestroyed);
+            if (ruin == null) continue;
+            ruin.Rebuild();
+            rebuilt = true;
+        }
+
+        CheckExtraLife();
+        StartNextWave();
+        if (GameConfig.CityOnly) StartCityPhase();   // test mode: skip divers and fleet
+
+        // Show the bonus first, then the message for what comes next
+        _queuedBanner = BannerText;
+        BannerText = rebuilt ? $"CITY BONUS {bonus} - CITY REBUILT!" : $"CITY BONUS {bonus}";
+        BannerTimer = BannerTime;
+    }
+
     // New wave: a bigger diving squad first
     private void StartNextWave()
     {
         Level++;
         Fleet = null;
+        Defense = null;
         Squad = new DiverSquad(Level);
         Bunkers.Clear();      // no bunkers while the divers attack
         _diversShot = 0;
@@ -330,7 +431,7 @@ public class GameWorld
         BannerTimer = BannerTime;
     }
 
-        private void CheckExtraLife()
+    private void CheckExtraLife()
     {
         if (Score < _nextExtraLife) return;
 
@@ -338,7 +439,9 @@ public class GameWorld
         if (Lives >= GameConfig.MaxLives) return; // already full, no extra life this time
 
         Lives++;
-        Effects.Add(new Effect(Player.X - 10, Player.Y - 20, 1.2, 5, "1UP"));
+        // In the city defense the ship is hidden, so show "1UP" next to the lives instead
+        if (Defense != null) Effects.Add(new Effect(26, GameConfig.GroundY - 14, 1.2, 5, "1UP"));
+        else Effects.Add(new Effect(Player.X - 10, Player.Y - 20, 1.2, 5, "1UP"));
     }
 
     private void ResetBunkers(double build)

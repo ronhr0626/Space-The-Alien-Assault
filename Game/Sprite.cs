@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace SpaceInvaders.Game;
 
@@ -14,14 +15,20 @@ public sealed class Sprite
     public IReadOnlyList<(int Row, int Col, int Length)> Runs { get; }        // '#' pixels
     public IReadOnlyList<(int Row, int Col, int Length)> AccentRuns { get; }  // '+' pixels
 
+    private readonly string[] _rows;
+
     public Sprite(params string[] rows)
     {
+        _rows = rows;
         Height = rows.Length;
         Width = rows[0].Length;
 
         Runs = FindRuns(rows, '#');
         AccentRuns = FindRuns(rows, '+');
     }
+
+    // Returns a copy flipped left-right (used so ships can face the way they fly)
+    public Sprite Mirrored() => new(_rows.Select(r => new string(r.Reverse().ToArray())).ToArray());
 
     // Finds all horizontal runs of one character
     private static List<(int, int, int)> FindRuns(string[] rows, char pixel)

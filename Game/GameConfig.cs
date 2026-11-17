@@ -17,4 +17,7 @@ public static class GameConfig
     public const int StartLives = 3;
     public const int MaxLives = 5;          // you can never have more than this
     public const int ExtraLifeEvery = 1500; // points needed for an extra life
+
+    // Test mode: skip the divers and the fleet, play only the city defense (set by "dotnet run -- city")
+    public static bool CityOnly { get; set; }
 }

@@ -67,8 +67,8 @@
                             <TextBlock Text="← →  /  A D    Move"/>
                             <TextBlock Text="SPACE / W / ↑  Shoot"/>
                             <TextBlock Text="P  /  ESC      Pause"/>
-                            <TextBlock Text="Each wave: diving squad first," Classes="dim" Margin="0,4,0,0"/>
-                            <TextBlock Text="then the marching fleet." Classes="dim"/>
+                            <TextBlock Text="Each wave: divers, fleet, then the cities." Classes="dim" Margin="0,4,0,0"/>
+                            <TextBlock Text="Cities: ← → turn the cannons, SPACE fires." Classes="dim"/>
                             <TextBlock Text="Divers hit while diving = x2 points." Classes="dim"/>
                             <TextBlock Text="Shoot divers to build your bunkers." Classes="dim"/>
                             <TextBlock Text="Extra life every 1500 points." Classes="dim"/>
@@ -76,7 +76,7 @@
                             <TextBlock Text="POINTS" Classes="heading" Margin="0,10,0,4"/>
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <local:SpriteView SpriteName="Ufo" Color="#FF4D4D" Width="24" Height="11"/>
-                                <TextBlock Text="= ? MYSTERY" VerticalAlignment="Center"/>
+                                <TextBlock Text="= 150 x WAVE" VerticalAlignment="Center"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <local:SpriteView SpriteName="AlienA" Color="#FF5FD7" Width="24" Height="11"/>
@@ -94,7 +94,7 @@
 
                         <!-- Right: top 10, pushed to the right edge under the moon -->
                         <StackPanel Grid.Column="1" HorizontalAlignment="Right">
-                            <TextBlock Text="TOP 10" Classes="heading"/>
+                            <TextBlock Text="TOP 15" Classes="heading"/>
                             <ItemsControl x:Name="StartHighScoreList">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="game:HighScoreRow">
@@ -133,19 +133,19 @@
                         <!-- Left: enter name (only if the score made the list) -->
                         <StackPanel Grid.Column="0" Spacing="6">
                             <StackPanel x:Name="NameEntryPanel" Spacing="6">
-                                <TextBlock Text="YOU MADE THE TOP 10!" Classes="heading"/>
+                                <TextBlock Text="YOU MADE THE TOP 15!" Classes="heading"/>
                                 <TextBlock Text="Enter your name (max 15):" Classes="dim"/>
                                 <TextBox x:Name="NameBox" MaxLength="15" Width="180" HorizontalAlignment="Left"/>
                                 <Button x:Name="SaveButton" Content="SAVE" Width="100" Click="OnSaveClick"/>
                             </StackPanel>
                             <TextBlock x:Name="SavedText" Text="Score saved!" Classes="heading" IsVisible="False"/>
-                            <TextBlock x:Name="NoEntryText" Text="Not in the TOP 10 this time.&#x0a;Try again!"
+                            <TextBlock x:Name="NoEntryText" Text="Not in the TOP 15 this time.&#x0a;Try again!"
                                        Classes="dim" IsVisible="False"/>
                         </StackPanel>
 
                         <!-- Right: top 10, pushed to the right edge under the moon -->
                         <StackPanel Grid.Column="1" HorizontalAlignment="Right">
-                            <TextBlock Text="TOP 10" Classes="heading"/>
+                            <TextBlock Text="TOP 15" Classes="heading"/>
                             <ItemsControl x:Name="GameOverHighScoreList">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="game:HighScoreRow">

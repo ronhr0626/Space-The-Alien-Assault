@@ -32,5 +32,11 @@ public class InputState
     public bool Left => IsDown(PhysicalKey.ArrowLeft) || IsDown(PhysicalKey.A);
     public bool Right => IsDown(PhysicalKey.ArrowRight) || IsDown(PhysicalKey.D);
     public bool Fire => IsDown(PhysicalKey.Space) || IsDown(PhysicalKey.ArrowUp) || IsDown(PhysicalKey.W);
+
+    // Single taps, used by the three cannons in the city defense phase
+    public bool LeftPressed => WasPressed(PhysicalKey.ArrowLeft) || WasPressed(PhysicalKey.A);
+    public bool RightPressed => WasPressed(PhysicalKey.ArrowRight) || WasPressed(PhysicalKey.D);
+    public bool FirePressed => WasPressed(PhysicalKey.Space) || WasPressed(PhysicalKey.ArrowUp) || WasPressed(PhysicalKey.W);
+
     public bool PausePressed => WasPressed(PhysicalKey.P) || WasPressed(PhysicalKey.Escape);
 }
