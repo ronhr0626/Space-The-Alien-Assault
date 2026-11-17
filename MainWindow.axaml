@@ -77,7 +77,7 @@
                                 <TextBlock Text="Each wave: divers, fleet, then the cities." Classes="dim"/>
                                 <TextBlock Text="Divers hit while diving = x2 points." Classes="dim"/>
                                 <TextBlock Text="Shoot divers to build your bunkers." Classes="dim"/>
-                                <TextBlock Text="Extra life every 1500 points." Classes="dim"/>
+                                <TextBlock Text="Extra life every 5000 points (max 3)." Classes="dim"/>
                             </StackPanel>
 
                             <!-- City defense: keys -->
