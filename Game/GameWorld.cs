@@ -435,12 +435,13 @@ public class GameWorld
     {
         if (Score < _nextExtraLife) return;
 
+        // Every 5000 points: an extra life, but only if you have lost one (never more than 3)
         _nextExtraLife += GameConfig.ExtraLifeEvery;
-        if (Lives >= GameConfig.MaxLives) return; // already full, no extra life this time
+        if (Lives >= GameConfig.MaxLives) return;
 
         Lives++;
         // In the city defense the ship is hidden, so show "1UP" next to the lives instead
-        if (Defense != null) Effects.Add(new Effect(26, GameConfig.GroundY - 14, 1.2, 5, "1UP"));
+        if (Defense != null) Effects.Add(new Effect(10, GameConfig.GroundY - 14, 1.2, 5, "1UP"));
         else Effects.Add(new Effect(Player.X - 10, Player.Y - 20, 1.2, 5, "1UP"));
     }
 

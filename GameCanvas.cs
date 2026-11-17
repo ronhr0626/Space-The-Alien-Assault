@@ -402,12 +402,9 @@ public class GameCanvas : Control
     {
         context.FillRectangle(GroundBrush, new Rect(0, GameConfig.GroundY, GameConfig.Width, 1));
 
-        // Lives: a number and small ships under the ground line
-        DrawText(context, world.Lives.ToString(), 10, HudBrush, 10, GameConfig.GroundY + 5);
-        int icons = Math.Min(world.Lives - 1, 6);
-        for (int i = 0; i < icons; i++)
-            SpriteRenderer.Draw(context, Sprites.Player, 26 + i * 22, GameConfig.GroundY + 7, 1.2, PlayerBrush, PlayerBodyBrush);
-
+               // Lives: one small ship and the number
+        SpriteRenderer.Draw(context, Sprites.Player, 10, GameConfig.GroundY + 7, 1.2, PlayerBrush, PlayerBodyBrush);
+        DrawText(context, $"x {world.Lives}", 10, HudBrush, 30, GameConfig.GroundY + 5);
         if (world.Squad != null) DrawShieldIcons(context, world.ShieldBuild, world.Level);
         if (world.Defense != null)
         {
