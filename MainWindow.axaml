@@ -59,40 +59,67 @@
                                    HorizontalAlignment="Center"/>
                     </StackPanel>
 
-                    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="40,12,14,0">
+                    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="40,10,14,0">
 
-                        <!-- Left: how to play and points -->
-                        <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Text="HOW TO PLAY" Classes="heading"/>
-                            <TextBlock Text="← →  /  A D    Move"/>
-                            <TextBlock Text="SPACE / W / ↑  Shoot"/>
-                            <TextBlock Text="P  /  ESC      Pause"/>
-                            <TextBlock Text="Each wave: divers, fleet, then the cities." Classes="dim" Margin="0,4,0,0"/>
-                            <TextBlock Text="Cities: ← → turn the cannons, SPACE fires." Classes="dim"/>
-                            <TextBlock Text="Divers hit while diving = x2 points." Classes="dim"/>
-                            <TextBlock Text="Shoot divers to build your bunkers." Classes="dim"/>
-                            <TextBlock Text="Extra life every 1500 points." Classes="dim"/>
+                        <!-- Left: keys on the left, rules next to them -->
+                        <Grid Grid.Column="0" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" VerticalAlignment="Top">
 
-                            <TextBlock Text="POINTS" Classes="heading" Margin="0,10,0,4"/>
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <local:SpriteView SpriteName="Ufo" Color="#FF4D4D" Width="24" Height="11"/>
-                                <TextBlock Text="= 150 x WAVE" VerticalAlignment="Center"/>
+                            <!-- How to play: keys -->
+                            <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
+                                <TextBlock Text="HOW TO PLAY" Classes="heading"/>
+                                <TextBlock Text="← →  /  A D    Move"/>
+                                <TextBlock Text="SPACE / W / ↑  Shoot"/>
+                                <TextBlock Text="P  /  ESC      Pause"/>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <local:SpriteView SpriteName="AlienA" Color="#FF5FD7" Width="24" Height="11"/>
-                                <TextBlock Text="= 30 POINTS" VerticalAlignment="Center"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <local:SpriteView SpriteName="AlienB" Color="#4FD8FF" Width="24" Height="11"/>
-                                <TextBlock Text="= 20 POINTS" VerticalAlignment="Center"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <local:SpriteView SpriteName="AlienC" Color="#7CFF6B" Width="24" Height="11"/>
-                                <TextBlock Text="= 10 POINTS" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </StackPanel>
 
-                        <!-- Right: top 10, pushed to the right edge under the moon -->
+                            <!-- How to play: rules -->
+                            <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2" Margin="22,21,8,0">
+                                <TextBlock Text="Each wave: divers, fleet, then the cities." Classes="dim"/>
+                                <TextBlock Text="Divers hit while diving = x2 points." Classes="dim"/>
+                                <TextBlock Text="Shoot divers to build your bunkers." Classes="dim"/>
+                                <TextBlock Text="Extra life every 1500 points." Classes="dim"/>
+                            </StackPanel>
+
+                            <!-- City defense: keys -->
+                            <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2" Margin="0,10,0,0">
+                                <TextBlock Text="CITY DEFENSE" Classes="heading"/>
+                                <TextBlock Text="← →           Turn cannons"/>
+                                <TextBlock Text="SPACE          All 3 fire"/>
+                            </StackPanel>
+
+                            <!-- City defense: rules -->
+                            <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2" Margin="22,31,8,0">
+                                <TextBlock Text="Whales beam your cities - shoot them early!" Classes="dim"/>
+                                <TextBlock Text="Each whale drops an alien at the screen edge." Classes="dim"/>
+                                <TextBlock Text="When the whales are gone, the aliens attack." Classes="dim"/>
+                                <TextBlock Text="Lose all 5 cities = GAME OVER" Foreground="#FF4D4D" FontSize="10"/>
+                            </StackPanel>
+
+                            <!-- Points in one row -->
+                            <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,10,0,0">
+                                <TextBlock Text="POINTS" Classes="heading"/>
+                                <StackPanel Orientation="Horizontal" Spacing="16">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <local:SpriteView SpriteName="Ufo" Color="#FF4D4D" Width="24" Height="11"/>
+                                        <TextBlock Text="150 x WAVE" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <local:SpriteView SpriteName="AlienA" Color="#FF5FD7" Width="24" Height="11"/>
+                                        <TextBlock Text="30" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <local:SpriteView SpriteName="AlienB" Color="#4FD8FF" Width="24" Height="11"/>
+                                        <TextBlock Text="20" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <local:SpriteView SpriteName="AlienC" Color="#7CFF6B" Width="24" Height="11"/>
+                                        <TextBlock Text="10" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Right: top 15, pushed to the right edge under the moon -->
                         <StackPanel Grid.Column="1" HorizontalAlignment="Right">
                             <TextBlock Text="TOP 15" Classes="heading"/>
                             <ItemsControl x:Name="StartHighScoreList">
