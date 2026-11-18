@@ -19,6 +19,9 @@ public class GameWorld
     private const int IntactCityBonus = 500;
     private const int DamagedCityBonus = 100;
 
+    private const string ScoutsBanner = "SCOUTS ARRIVED";
+    private const string FleetBanner = "FLEET ARRIVED";
+    private const string MothershipsBanner = "MOTHERSHIPS ARRIVED";
 
     private readonly Random _rng = new();
     private double _respawnTimer;    // > 0 while the player is exploding
@@ -28,7 +31,7 @@ public class GameWorld
     private int _nextExtraLife = GameConfig.ExtraLifeEvery;
     private int _diversShot;          // divers shot this wave, used to build the bunkers
     private int _nextCityRebuild = CityRebuildEvery;
-    private string? _queuedBanner;    // shown right after the current banner
+    private readonly Queue<string> _bannerQueue = new();   // banners shown one after another
 
     public Player Player { get; } = new();
     public DiverSquad? Squad { get; private set; }    // part 1 of the wave (null when done)
@@ -69,6 +72,9 @@ public class GameWorld
         for (int i = 0; i < CityCount; i++)
             Cities.Add(new City(110 + i * 105, GameConfig.GroundY - 3));
 
+        // "GET READY" first, then the scouts
+        ShowBanners("GET READY", ScoutsBanner);
+
         // Test mode: jump straight to the city defense
         if (GameConfig.CityOnly) StartCityPhase();
     }
@@ -91,11 +97,10 @@ public class GameWorld
         if (BannerTimer > 0)
         {
             BannerTimer -= dt;
-            if (BannerTimer <= 0 && _queuedBanner != null)
+            if (BannerTimer <= 0 && _bannerQueue.Count > 0)
             {
-                BannerText = _queuedBanner;
+                BannerText = _bannerQueue.Dequeue();
                 BannerTimer = BannerTime;
-                _queuedBanner = null;
             }
             return;
         }
@@ -131,6 +136,18 @@ public class GameWorld
         else if (Fleet != null && Fleet.IsCleared) StartCityPhase();
     }
 
+    // Shows the first text now and queues the rest, each for BannerTime seconds
+    private void ShowBanners(params string[] texts)
+    {
+        _bannerQueue.Clear();
+        if (texts.Length == 0) return;
+
+        BannerText = texts[0];
+        BannerTimer = BannerTime;
+        for (int i = 1; i < texts.Length; i++)
+            _bannerQueue.Enqueue(texts[i]);
+    }
+
     private void UpdateDefense(double dt, InputState input)
     {
         if (Defense == null) return;
@@ -144,6 +161,7 @@ public class GameWorld
         if (Defense.AllCitiesDestroyed)
         {
             Lives = 0;
+            _bannerQueue.Clear();
             BannerText = "THE CITIES HAVE FALLEN";
             BannerTimer = GameOverDelay + 1.0;
             _gameOverTimer = GameOverDelay + 1.0;
@@ -360,8 +378,8 @@ public class GameWorld
         AlienShots.Clear();
         ResetUfoTimer();
 
-        BannerText = "HERE COMES THE FLEET!";
-        BannerTimer = 1.5;
+        ShowBanners(FleetBanner);
+        BannerTimer = 1.5;   // a bit shorter, the action is already going
     }
 
     // Part 3 of the wave: the whales attack the cities
@@ -375,8 +393,7 @@ public class GameWorld
         Ufo = null;
         Defense = new CityDefense(Level, Cities);
 
-        BannerText = "HERE COME THE MOTHERSHIPS!";
-        BannerTimer = BannerTime;
+        ShowBanners(MothershipsBanner);
     }
 
     // Bonus for every city still standing, fix the domes, maybe rebuild a city
@@ -406,10 +423,14 @@ public class GameWorld
         StartNextWave();
         if (GameConfig.CityOnly) StartCityPhase();   // test mode: skip divers and fleet
 
-        // Show the bonus first, then the message for what comes next
-        _queuedBanner = BannerText;
-        BannerText = rebuilt ? $"CITY BONUS {bonus} - CITY REBUILT!" : $"CITY BONUS {bonus}";
-        BannerTimer = BannerTime;
+        // Show the bonus first, then the messages for what comes next ("WAVE 2", "SCOUTS ARRIVED")
+        var banners = new List<string>
+        {
+            rebuilt ? $"CITY BONUS {bonus} - CITY REBUILT!" : $"CITY BONUS {bonus}",
+            BannerText
+        };
+        banners.AddRange(_bannerQueue);
+        ShowBanners(banners.ToArray());
     }
 
     // New wave: a bigger diving squad first
@@ -427,8 +448,7 @@ public class GameWorld
         ResetUfoTimer();
         Player.Reset();
 
-        BannerText = $"WAVE {Level}";
-        BannerTimer = BannerTime;
+        ShowBanners($"WAVE {Level}", ScoutsBanner);
     }
 
     private void CheckExtraLife()
