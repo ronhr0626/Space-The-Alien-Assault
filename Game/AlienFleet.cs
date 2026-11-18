@@ -13,8 +13,18 @@ public class AlienFleet
 
     private const double SpacingX = 24;
     private const double SpacingY = 18;
-    private const double StepX = 4;   // sideways step
+    private const double StepX = 4;    // sideways step
     private const double StepDown = 8; // drop when hitting the edge
+
+    // ---- Difficulty tuning ----
+    private const double StartInterval = 0.45;     // seconds between steps on wave 1 (was 0.55)
+    private const double IntervalPerLevel = 0.05;  // how much faster each wave gets (was 0.04)
+    private const double MinBaseInterval = 0.18;   // fastest base speed on high waves (was 0.30)
+    private const double MinInterval = 0.02;       // absolute fastest (last alien alive)
+    private const double SpeedUpCurve = 1.3;       // > 1 = speeds up earlier as aliens die (1 = old linear)
+    private const double StartY = 48;
+    private const double StartDropPerLevel = 10;   // each wave starts this much lower (was 8)
+    private const int MaxStartDropLevels = 6;
 
     private readonly int _level;
     private int _direction = 1; // 1 = right, -1 = left
@@ -29,7 +39,7 @@ public class AlienFleet
 
         double fleetWidth = (Columns - 1) * SpacingX + Sprites.AlienA[0].Width * Sprites.AlienPixel;
         double startX = (GameConfig.Width - fleetWidth) / 2;
-        double startY = 48 + Math.Min(level - 1, 6) * 8; // each wave starts a bit lower
+        double startY = StartY + Math.Min(level - 1, MaxStartDropLevels) * StartDropPerLevel; // each wave starts a bit lower
 
         for (int row = 0; row < Rows; row++)
         {
@@ -51,8 +61,13 @@ public class AlienFleet
     {
         get
         {
-            double baseInterval = Math.Max(0.30, 0.55 - (_level - 1) * 0.04);
-            return Math.Max(0.02, baseInterval * AliveCount / (Columns * Rows));
+            double baseInterval = Math.Max(MinBaseInterval, StartInterval - (_level - 1) * IntervalPerLevel);
+
+            // 1.0 = full fleet, 0.0 = none left. The curve makes the fleet speed up earlier.
+            double aliveRatio = (double)AliveCount / (Columns * Rows);
+            double factor = Math.Pow(aliveRatio, SpeedUpCurve);
+
+            return Math.Max(MinInterval, baseInterval * factor);
         }
     }
 

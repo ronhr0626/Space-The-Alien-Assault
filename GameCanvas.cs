@@ -404,7 +404,7 @@ public class GameCanvas : Control
 
                // Lives: one small ship and the number
         SpriteRenderer.Draw(context, Sprites.Player, 10, GameConfig.GroundY + 7, 1.2, PlayerBrush, PlayerBodyBrush);
-        DrawText(context, $"x {world.Lives}", 10, HudBrush, 30, GameConfig.GroundY + 5);
+        DrawText(context, $"x {world.Lives} {(world.Lives == 1 ? "FIGHTER" : "FIGHTERS")}", 10, HudBrush, 30, GameConfig.GroundY + 5);
         if (world.Squad != null) DrawShieldIcons(context, world.ShieldBuild, world.Level);
         if (world.Defense != null)
         {
