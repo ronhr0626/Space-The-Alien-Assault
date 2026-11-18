@@ -19,6 +19,22 @@ public class GameWorld
     private const int IntactCityBonus = 500;
     private const int DamagedCityBonus = 100;
 
+    // Test: which wave a new game starts on (1 = normal). Try 4, 8 or 12 to test the new ships.
+    private const int StartWave = 1;
+
+    // Twin ship: where the two beams leave the ship, measured from its left edge (top of each wing)
+    private const double TwinGunLeftX = 3 * Sprites.PlayerPixel;
+    private const double TwinGunRightX = 15 * Sprites.PlayerPixel;
+
+    // Triple ship: left wing, middle (between the two rings) and right wing
+    private const double TripleGunLeftX = 3 * Sprites.PlayerPixel;
+    private const double TripleGunMiddleX = 12 * Sprites.PlayerPixel;
+    private const double TripleGunRightX = 21 * Sprites.PlayerPixel;
+
+    // Quad ship: both wing tips and between each of the three rings
+    private static readonly double[] QuadGunX =
+        { 3 * Sprites.PlayerPixel, 12 * Sprites.PlayerPixel, 18 * Sprites.PlayerPixel, 27 * Sprites.PlayerPixel };
+
     private const string ScoutsBanner = "SCOUTS ARRIVED";
     private const string FleetBanner = "FLEET ARRIVED";
     private const string MothershipsBanner = "MOTHERSHIPS ARRIVED";
@@ -39,14 +55,17 @@ public class GameWorld
     public CityDefense? Defense { get; private set; } // part 3 of the wave (null until the fleet is cleared)
     public List<City> Cities { get; } = new();        // kept for the whole game, damage stays between waves
     public List<Bunker> Bunkers { get; } = new();
-    public Bullet? PlayerShot { get; private set; }   // only one player shot at a time, like the original
+    public Bullet? PlayerShot { get; private set; }   // the player's shot (left wing beam on the twin ship)
+    public Bullet? PlayerShot2 { get; private set; }  // second beam (twin and triple ship)
+    public Bullet? PlayerShot3 { get; private set; }  // third beam (triple and quad ship)
+    public Bullet? PlayerShot4 { get; private set; }  // fourth beam (quad ship only)
     public List<Bullet> AlienShots { get; } = new();
     public Ufo? Ufo { get; private set; }
     public List<Effect> Effects { get; } = new();
 
     public int Score { get; private set; }
     public int Lives { get; private set; } = GameConfig.StartLives;
-    public int Level { get; private set; } = 1;
+    public int Level { get; private set; } = StartWave;
     public bool IsOver { get; private set; }
 
     // Big text in the middle of the screen ("WAVE 2"), shown while BannerTimer > 0
@@ -64,6 +83,10 @@ public class GameWorld
 
     public GameWorld()
     {
+        // Pick the ship for the first wave and put it in the middle
+        Sprites.CurrentPlayer = Sprites.ShipForWave(Level);
+        Player.Reset();
+
         Squad = new DiverSquad(Level);
         ResetUfoTimer();
         ResetAlienFireTimer();
@@ -121,7 +144,7 @@ public class GameWorld
         }
 
         UpdatePlayer(dt, input);
-        UpdatePlayerShot(dt);
+        UpdatePlayerShots(dt);
 
         if (Squad != null) UpdateSquad(dt);
         else UpdateFleet(dt);
@@ -175,22 +198,55 @@ public class GameWorld
     {
         Player.Update(dt, input);
 
-        if (input.Fire && PlayerShot == null)
-            PlayerShot = new Bullet(Player.CenterX, Player.Y - Bullet.Height, PlayerShotSpeed);
+        // A new volley only when the previous one is gone
+        if (!input.Fire || PlayerShot != null || PlayerShot2 != null || PlayerShot3 != null || PlayerShot4 != null) return;
+
+        double y = Player.Y - Bullet.Height;
+        if (Sprites.CurrentPlayer == Sprites.PlayerQuad)
+        {
+            // Quad ship: four beams
+            PlayerShot = new Bullet(Player.X + QuadGunX[0], y, PlayerShotSpeed);
+            PlayerShot2 = new Bullet(Player.X + QuadGunX[1], y, PlayerShotSpeed);
+            PlayerShot3 = new Bullet(Player.X + QuadGunX[2], y, PlayerShotSpeed);
+            PlayerShot4 = new Bullet(Player.X + QuadGunX[3], y, PlayerShotSpeed);
+        }
+        else if (Sprites.CurrentPlayer == Sprites.PlayerTriple)
+        {
+            // Triple ship: three beams, from both wing tips and the middle
+            PlayerShot = new Bullet(Player.X + TripleGunLeftX, y, PlayerShotSpeed);
+            PlayerShot2 = new Bullet(Player.X + TripleGunMiddleX, y, PlayerShotSpeed);
+            PlayerShot3 = new Bullet(Player.X + TripleGunRightX, y, PlayerShotSpeed);
+        }
+        else if (Sprites.CurrentPlayer == Sprites.PlayerTwin)
+        {
+            // Twin ship: two beams, one from each wing tip
+            PlayerShot = new Bullet(Player.X + TwinGunLeftX, y, PlayerShotSpeed);
+            PlayerShot2 = new Bullet(Player.X + TwinGunRightX, y, PlayerShotSpeed);
+        }
+        else
+        {
+            // X-Fighter: one shot from the middle
+            PlayerShot = new Bullet(Player.CenterX, y, PlayerShotSpeed);
+        }
     }
 
-    private void UpdatePlayerShot(double dt)
+    private void UpdatePlayerShots(double dt)
     {
-        if (PlayerShot == null) return;
+        PlayerShot = UpdateShot(PlayerShot, dt);
+        PlayerShot2 = UpdateShot(PlayerShot2, dt);
+        PlayerShot3 = UpdateShot(PlayerShot3, dt);
+        PlayerShot4 = UpdateShot(PlayerShot4, dt);
+    }
 
-        PlayerShot.Update(dt);
-        var shot = PlayerShot.Hitbox;
+    // Moves one player shot and checks what it hits. Returns null when the shot is used up.
+    private Bullet? UpdateShot(Bullet? bullet, double dt)
+    {
+        if (bullet == null) return null;
 
-        if (PlayerShot.IsOffScreen)
-        {
-            PlayerShot = null;
-            return;
-        }
+        bullet.Update(dt);
+        var shot = bullet.Hitbox;
+
+        if (bullet.IsOffScreen) return null;
 
         // Hit a diver?
         var diver = Squad?.HitTest(shot);
@@ -201,9 +257,8 @@ public class GameWorld
             Score += diver.Points;
             Effects.Add(new Effect(diver.X, diver.Y, 0.25, diver.Type));
             if (diver.IsDiving)
-                Effects.Add(new Effect(diver.X, diver.Y - 12, 0.8, diver.Type, diver.Points.ToString())); // show the double points
-            PlayerShot = null;
-            return;
+                Effects.Add(new Effect(diver.X - 10, diver.Y - 12, 1.0, diver.Type, $"DOUBLE {diver.Points}")); // show the double points
+            return null;
         }
 
         // Hit an alien in the fleet?
@@ -213,8 +268,7 @@ public class GameWorld
             alien.Alive = false;
             Score += alien.Points;
             Effects.Add(new Effect(alien.X, alien.Y, 0.25, alien.Type));
-            PlayerShot = null;
-            return;
+            return null;
         }
 
         // Hit the mystery ship?
@@ -224,8 +278,7 @@ public class GameWorld
             Effects.Add(new Effect(Ufo.X, Ufo.Y, 1.0, 3, Ufo.Points.ToString()));
             Ufo = null;
             ResetUfoTimer();
-            PlayerShot = null;
-            return;
+            return null;
         }
 
         // Shot hits an alien shot: both disappear
@@ -233,14 +286,23 @@ public class GameWorld
         if (enemyShot != null)
         {
             AlienShots.Remove(enemyShot);
-            Effects.Add(new Effect(PlayerShot.X - 6, PlayerShot.Y, 0.15, 4));
-            PlayerShot = null;
-            return;
+            Effects.Add(new Effect(bullet.X - 6, bullet.Y, 0.15, 4));
+            return null;
         }
 
         // Hit a bunker?
         if (Bunkers.Any(b => b.TryHit(shot, fromAbove: false, _rng)))
-            PlayerShot = null;
+            return null;
+
+        return bullet;
+    }
+
+    private void ClearPlayerShots()
+    {
+        PlayerShot = null;
+        PlayerShot2 = null;
+        PlayerShot3 = null;
+        PlayerShot4 = null;
     }
 
     private void UpdateSquad(double dt)
@@ -348,7 +410,7 @@ public class GameWorld
     {
         Effects.Add(new Effect(Player.X + 4, Player.Y, RespawnTime, 5));
         Lives = Math.Max(0, Lives - 1);
-        PlayerShot = null;
+        ClearPlayerShots();
         AlienShots.Clear();
 
         // Divers on their way down fly back to the pyramid
@@ -374,7 +436,7 @@ public class GameWorld
         ResetBunkers(ShieldBuild);
         Squad = null;
         Fleet = new AlienFleet(Level);
-        PlayerShot = null;
+        ClearPlayerShots();
         AlienShots.Clear();
         ResetUfoTimer();
 
@@ -388,7 +450,7 @@ public class GameWorld
         Squad = null;
         Fleet = null;
         Bunkers.Clear();
-        PlayerShot = null;
+        ClearPlayerShots();
         AlienShots.Clear();
         Ufo = null;
         Defense = new CityDefense(Level, Cities);
@@ -437,18 +499,27 @@ public class GameWorld
     private void StartNextWave()
     {
         Level++;
+
+        // New ship on wave 4, 8 and 12
+        var newShip = Sprites.ShipForWave(Level);
+        bool upgraded = newShip != Sprites.CurrentPlayer;
+        Sprites.CurrentPlayer = newShip;
+
         Fleet = null;
         Defense = null;
         Squad = new DiverSquad(Level);
         Bunkers.Clear();      // no bunkers while the divers attack
         _diversShot = 0;
-        PlayerShot = null;
+        ClearPlayerShots();
         AlienShots.Clear();
         Ufo = null;
         ResetUfoTimer();
         Player.Reset();
 
-        ShowBanners($"WAVE {Level}", ScoutsBanner);
+        if (upgraded)
+            ShowBanners($"WAVE {Level}", $"NEW FIGHTER: {Sprites.CannonCount(newShip)} CANNONS!", ScoutsBanner);
+        else
+            ShowBanners($"WAVE {Level}", ScoutsBanner);
     }
 
     private void CheckExtraLife()

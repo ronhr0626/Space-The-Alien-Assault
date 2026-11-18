@@ -74,7 +74,54 @@ public static class Sprites
         ".##..+++..##.",
         "##.........##");
 
-       // The mystery ship at the top: "Cruiser" – long warship with a row of windows
+    // Test ship: curved wings, gold ring with a cockpit window ('.' = see-through glass)
+    public static readonly Sprite PlayerTwin = new(
+        "..##....++....##..",
+        ".##....+..+....##.",
+        "##....+....+....##",
+        "######+....+######",
+        "##.....+..+.....##",
+        ".##.....++.....##.",
+        "..##..........##..");
+
+    // Test ship 3: curved wings with two gold cockpit rings side by side (will fire three beams)
+    public static readonly Sprite PlayerTriple = new(
+        "..##....++....++....##..",
+        ".##....+..+..+..+....##.",
+        "##....+....++....+....##",
+        "######+....++....+######",
+        "##.....+..+..+..+.....##",
+        ".##.....++....++.....##.",
+        "..##................##..");
+
+    // Test ship 4: curved wings with three gold cockpit rings side by side (four beams)
+    public static readonly Sprite PlayerQuad = new(
+        "..##....++....++....++....##..",
+        ".##....+..+..+..+..+..+....##.",
+        "##....+....++....++....+....##",
+        "######+....++....++....+######",
+        "##.....+..+..+..+..+..+.....##",
+        ".##.....++....++....++.....##.",
+        "..##......................##..");
+
+    // The ship in use right now. GameWorld sets it when a wave starts.
+    public static Sprite CurrentPlayer { get; set; } = Player;
+
+    // Which ship you fly on a wave: X-Fighter first, then a bigger ship on wave 4, 8 and 12
+    public static Sprite ShipForWave(int wave) =>
+        wave >= 12 ? PlayerQuad :
+        wave >= 8 ? PlayerTriple :
+        wave >= 4 ? PlayerTwin :
+        Player;
+
+    // Number of cannons on a ship (used for the "NEW FIGHTER" banner)
+    public static int CannonCount(Sprite ship) =>
+        ship == PlayerQuad ? 4 :
+        ship == PlayerTriple ? 3 :
+        ship == PlayerTwin ? 2 :
+        1;
+
+    // The mystery ship at the top: "Cruiser" – long warship with a row of windows
     public static readonly Sprite Ufo = new(
         ".##..........##.",
         "################",
@@ -99,6 +146,9 @@ public static class Sprites
         "AlienB" => AlienB[0],
         "AlienC" => AlienC[0],
         "Player" => Player,
+        "PlayerTwin" => PlayerTwin,
+        "PlayerTriple" => PlayerTriple,
+        "PlayerQuad" => PlayerQuad,
         "Ufo" => Ufo,
         _ => Explosion,
     };

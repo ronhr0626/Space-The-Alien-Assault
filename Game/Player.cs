@@ -5,8 +5,9 @@ public class Player
 {
     private const double Speed = 150; // pixels per second
 
-    public double Width => Sprites.Player.Width * Sprites.PlayerPixel;
-    public double Height => Sprites.Player.Height * Sprites.PlayerPixel;
+    // Size follows the ship in use (old X-Fighter or the new twin-beam ship)
+    public double Width => Sprites.CurrentPlayer.Width * Sprites.PlayerPixel;
+    public double Height => Sprites.CurrentPlayer.Height * Sprites.PlayerPixel;
 
     public double X { get; private set; }
     public double Y => GameConfig.PlayerY;

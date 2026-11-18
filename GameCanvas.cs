@@ -361,20 +361,22 @@ public class GameCanvas : Control
 
         double x = world.Player.X;
         double y = world.Player.Y;
+        var sprite = Sprites.CurrentPlayer;   // the ship in use (set in Sprites.cs)
 
         // Dark outline: draw the ship in black slightly offset in four directions
         foreach (var (dx, dy) in new[] { (-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0) })
-            SpriteRenderer.Draw(context, Sprites.Player, x + dx, y + dy, Sprites.PlayerPixel, OutlineBrush);
+            SpriteRenderer.Draw(context, sprite, x + dx, y + dy, Sprites.PlayerPixel, OutlineBrush);
 
         // The ship itself on top: wings + body
-        SpriteRenderer.Draw(context, Sprites.Player, x, y, Sprites.PlayerPixel, PlayerBrush, PlayerBodyBrush);
+        SpriteRenderer.Draw(context, sprite, x, y, Sprites.PlayerPixel, PlayerBrush, PlayerBodyBrush);
     }
 
     private static void DrawShots(DrawingContext context, GameWorld world)
     {
-        if (world.PlayerShot != null)
+        // Player shots: 1 (X-Fighter), 2 (twin), 3 (triple) or 4 (quad ship)
+        foreach (var s in new[] { world.PlayerShot, world.PlayerShot2, world.PlayerShot3, world.PlayerShot4 })
         {
-            var s = world.PlayerShot;
+            if (s == null) continue;
             context.FillRectangle(PlayerShotBrush, new Rect(s.X, s.Y, Bullet.Width, Bullet.Height));
         }
 
@@ -402,9 +404,10 @@ public class GameCanvas : Control
     {
         context.FillRectangle(GroundBrush, new Rect(0, GameConfig.GroundY, GameConfig.Width, 1));
 
-               // Lives: one small ship and the number
+        // Lives: one small ship and the number
         SpriteRenderer.Draw(context, Sprites.Player, 10, GameConfig.GroundY + 7, 1.2, PlayerBrush, PlayerBodyBrush);
         DrawText(context, $"x {world.Lives} {(world.Lives == 1 ? "FIGHTER" : "FIGHTERS")}", 10, HudBrush, 30, GameConfig.GroundY + 5);
+
         if (world.Squad != null) DrawShieldIcons(context, world.ShieldBuild, world.Level);
         if (world.Defense != null)
         {
