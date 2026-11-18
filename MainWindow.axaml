@@ -74,9 +74,9 @@
 
                             <!-- How to play: rules -->
                             <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2" Margin="22,21,8,0">
-                                <TextBlock Text="Each wave: divers, fleet, then the cities." Classes="dim"/>
-                                <TextBlock Text="Divers hit while diving = x2 points." Classes="dim"/>
-                                <TextBlock Text="Shoot divers to build your bunkers." Classes="dim"/>
+                                <TextBlock Text="Each wave: scouts, fleet, then the cities." Classes="dim"/>
+                                <TextBlock Text="Hit scouts while diving = DOUBLE points!" Classes="dim"/>
+                                <TextBlock Text="Shoot scouts to build your bunkers." Classes="dim"/>  
                                 <TextBlock Text="Extra life every 5000 points (max 3)." Classes="dim"/>
                             </StackPanel>
 
