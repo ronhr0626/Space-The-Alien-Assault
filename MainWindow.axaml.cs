@@ -80,4 +80,6 @@ public partial class MainWindow : Window
         PlayAgainButton.IsDefault = true;
         PlayAgainButton.Focus();
     }
+    // Closes the game
+private void OnQuitClick(object? sender, RoutedEventArgs e) => Close();
 }

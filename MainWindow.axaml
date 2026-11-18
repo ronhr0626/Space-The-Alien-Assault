@@ -137,16 +137,18 @@
                     </Grid>
 
                     <StackPanel Grid.Row="2" Margin="0,0,0,14" HorizontalAlignment="Center" Spacing="4">
-                        <Button x:Name="StartButton" Content="START" IsDefault="True" Width="140"
-                                HorizontalAlignment="Center" Click="OnStartClick"/>
-                            
+                        <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
+                            <Button x:Name="StartButton" Content="START" IsDefault="True" Width="140"
+                                    Click="OnStartClick"/>
+                            <Button Content="QUIT" Width="100" Click="OnQuitClick"/>
+                        </StackPanel>
                         <TextBlock Text="TIP: 2 screens? WIN + SHIFT + ← / → moves the game."
                                    Classes="dim" Foreground="#FFE14D" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Grid>
 
                 <!-- ============ GAME OVER SCREEN ============ -->
-                             <Grid x:Name="GameOverScreen" IsVisible="False" Background="#CC000000" RowDefinitions="Auto,*,Auto">  
+                <Grid x:Name="GameOverScreen" IsVisible="False" Background="#CC000000" RowDefinitions="Auto,*,Auto">
 
                     <StackPanel Grid.Row="0" Margin="0,16,0,0" HorizontalAlignment="Center" Spacing="2">
                         <TextBlock Text="GAME OVER" FontSize="32" FontWeight="Bold" Foreground="#FF4D4D"
@@ -193,6 +195,7 @@
                                 Spacing="12" Margin="0,0,0,16">
                         <Button x:Name="PlayAgainButton" Content="PLAY AGAIN" Width="120" Click="OnPlayAgainClick"/>
                         <Button Content="MENU" Width="120" Click="OnMenuClick"/>
+                        <Button Content="QUIT" Width="100" Click="OnQuitClick"/>
                     </StackPanel>
                 </Grid>
 
