@@ -17,13 +17,13 @@ public class AlienFleet
     private const double StepDown = 8; // drop when hitting the edge
 
     // ---- Difficulty tuning ----
-    private const double StartInterval = 0.45;     // seconds between steps on wave 1 (was 0.55)
-    private const double IntervalPerLevel = 0.05;  // how much faster each wave gets (was 0.04)
-    private const double MinBaseInterval = 0.18;   // fastest base speed on high waves (was 0.30)
+    private const double StartInterval = 0.45;     // seconds between steps on wave 1
+    private const double IntervalPerLevel = 0.03;  // how much faster each wave gets (was 0.05)
+    private const double MinBaseInterval = 0.25;   // fastest base speed on high waves (was 0.18)
     private const double MinInterval = 0.02;       // absolute fastest (last alien alive)
-    private const double SpeedUpCurve = 1.3;       // > 1 = speeds up earlier as aliens die (1 = old linear)
+    private const double SpeedUpCurve = 1.15;      // > 1 = speeds up earlier as aliens die (was 1.3)
     private const double StartY = 48;
-    private const double StartDropPerLevel = 10;   // each wave starts this much lower (was 8)
+    private const double StartDropPerLevel = 10;   // each wave starts this much lower
     private const int MaxStartDropLevels = 6;
 
     private readonly int _level;

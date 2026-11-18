@@ -68,6 +68,7 @@ public class DiverSquad
     private const double ReturnSpeed = 90;     // pixels per second when flying back to the pyramid
     private const int SmallestRow = 3;
     private const int MaxTopRow = 9;
+    private const double RandomDiveChance = 0.25; // share of dives that go somewhere random instead of at the player
 
     private readonly int _level;
     private double _time;
@@ -105,7 +106,7 @@ public class DiverSquad
     }
 
     // Difficulty per wave. Wave 1 is slow and gentle, then it speeds up.
-    private double DiveDuration => Math.Max(2.0, 4.0 - (_level - 1) * 0.4);      // seconds for one dive (lower = faster)
+    private double DiveDuration => Math.Max(2.5, 4.0 - (_level - 1) * 0.4);      // seconds for one dive (lower = faster), never faster than 2.5
     private double DiveShotSpeed => Math.Min(190, 100 + (_level - 1) * 15);      // speed of the bullet they drop
     private int MaxDivingAtOnce => Math.Min(_level, 4);                           // wave 1 = one at a time
 
@@ -175,8 +176,13 @@ public class DiverSquad
         diver.DiveTime = 0;
         diver.StartX = diver.X;
         diver.StartY = diver.Y;
-        diver.TargetX = playerCenterX - diver.Width / 2;
-        diver.Swing = diver.StartX < playerCenterX ? -1 : 1;
+
+        // Most dive at the player, but now and then one goes somewhere random to surprise
+        double targetCenter = rng.NextDouble() < RandomDiveChance
+            ? GameConfig.SidePadding + rng.NextDouble() * (GameConfig.Width - 2 * GameConfig.SidePadding)
+            : playerCenterX;
+        diver.TargetX = targetCenter - diver.Width / 2;
+        diver.Swing = diver.StartX < targetCenter ? -1 : 1;
         diver.HasFired = false;
     }
 
