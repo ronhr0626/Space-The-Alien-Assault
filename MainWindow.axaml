@@ -146,7 +146,7 @@
                 </Grid>
 
                 <!-- ============ GAME OVER SCREEN ============ -->
-                <Grid x:Name="GameOverScreen" IsVisible="False" Background="Transparent" RowDefinitions="Auto,*,Auto">
+                             <Grid x:Name="GameOverScreen" IsVisible="False" Background="#CC000000" RowDefinitions="Auto,*,Auto">  
 
                     <StackPanel Grid.Row="0" Margin="0,16,0,0" HorizontalAlignment="Center" Spacing="2">
                         <TextBlock Text="GAME OVER" FontSize="32" FontWeight="Bold" Foreground="#FF4D4D"
