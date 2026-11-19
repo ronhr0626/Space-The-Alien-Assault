@@ -20,7 +20,7 @@ public class GameWorld
     private const int DamagedCityBonus = 100;
 
     // Test: which wave a new game starts on (1 = normal)
-    private const int StartWave = 6;
+    private const int StartWave = 9;
 
     // Test mode "dotnet run -- queen": start on this wave, with the ship you would normally have there
     private const int QueenTestWave = 12;
