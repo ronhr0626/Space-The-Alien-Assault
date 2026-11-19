@@ -349,8 +349,11 @@ public class GameCanvas : Control
     // Part 4: the jellyfish queen, her scouts and the freed ship
     private void DrawQueen(DrawingContext context, GameWorld world)
     {
-        var q = world.Queen;
-        if (q == null) return;
+        foreach (var q in world.Queens) DrawOneQueen(context, q);
+    }
+
+    private void DrawOneQueen(DrawingContext context, QueenBoss q)
+    {
 
         if (q.IsVisible)
         {
@@ -382,9 +385,23 @@ public class GameCanvas : Control
         foreach (var e in q.Escorts.Where(e => e.Alive))
             SpriteRenderer.Draw(context, e.Frames[q.Frame], e.X, e.Y, Sprites.AlienPixel, AlienBrush(e.Type));
 
-        // The freed ship blinks while it falls
-        if (q.Falling != null && (int)(q.Falling.Y / 6) % 2 == 0)
-            SpriteRenderer.Draw(context, q.Falling.Sprite, q.Falling.X, q.Falling.Y, Sprites.PlayerPixel, PlayerBrush, PlayerBodyBrush);
+        // The freed ship (or BONUS box) while it falls
+        var f = q.Falling;
+        if (f != null)
+        {
+            if (f.Sprite != null)
+            {
+                SpriteRenderer.Draw(context, f.Sprite, f.X, f.Y, Sprites.PlayerPixel, PlayerBrush, PlayerBodyBrush);
+            }
+            else
+            {
+                // BONUS box: gold frame with the text inside
+                var box = new Rect(f.X, f.Y, f.Width, f.Height);
+                context.FillRectangle(OverlayBrush, box);
+                context.DrawRectangle(null, new Pen(AlienShotBrush, 1), box);
+                DrawText(context, "BONUS", 8, AlienShotBrush, f.X + f.Width / 2, f.Y + 0.5, center: true);
+            }
+        }
     }
 
     private static IBrush AlienBrush(int type) => type switch
@@ -419,12 +436,13 @@ public class GameCanvas : Control
 
     private static void DrawShots(DrawingContext context, GameWorld world)
     {
-        // Player shots: 1 (X-Fighter), 2 (twin), 3 (triple) or 4 (quad ship)
-        foreach (var s in new[] { world.PlayerShot, world.PlayerShot2, world.PlayerShot3, world.PlayerShot4 })
-        {
-            if (s == null) continue;
+        // Beams: 1 (X-Fighter), 2, 3 or 4 per volley
+        foreach (var s in world.PlayerShots)
             context.FillRectangle(PlayerShotBrush, new Rect(s.X, s.Y, Bullet.Width, Bullet.Height));
-        }
+
+        // Ship 4 from wave 14: crescent waves
+        foreach (var c in world.Crescents)
+            DrawCrescent(context, c);
 
         foreach (var s in world.AlienShots)
         {
@@ -432,6 +450,51 @@ public class GameCanvas : Control
             context.FillRectangle(AlienShotBrush, new Rect(s.X - 1, s.Y, Bullet.Width, Bullet.Height / 2));
             context.FillRectangle(AlienShotBrush, new Rect(s.X + 1, s.Y + Bullet.Height / 2, Bullet.Width, Bullet.Height / 2));
         }
+    }
+
+    // Crescent colors per ship: 2 = blue, 3 = yellow, 4 = green
+    private static readonly IBrush[] CrescentBrushes = { Solid("#8FE6FF"), Solid("#FFE14D"), Solid("#7CFF6B") };
+    private static readonly IPen CrescentCorePen = new Pen(Solid("#E8FFF0"), 1.2);
+
+    // Thick in the middle with sharp tips: the area between two arcs
+    private static void DrawCrescent(DrawingContext context, Crescent c)
+    {
+        const int steps = 14;
+        double w = c.Width, h = c.CurveHeight, top = c.Top, cx = c.CenterX;
+        double cy = top + h;                        // center of the outer arc
+        double innerCy = cy + c.Thickness;          // the inner arc sits lower, so the middle is thickest
+
+        var geo = new StreamGeometry();
+        using (var g = geo.Open())
+        {
+            for (int i = 0; i <= steps; i++)        // outer arc, left to right (200 -> 340 degrees)
+            {
+                double a = (200 + 140.0 * i / steps) * Math.PI / 180;
+                var p = new Point(cx + Math.Cos(a) * w / 2, cy + Math.Sin(a) * h);
+                if (i == 0) g.BeginFigure(p, true); else g.LineTo(p);
+            }
+            for (int i = steps; i >= 0; i--)        // inner arc back, right to left
+            {
+                double a = (200 + 140.0 * i / steps) * Math.PI / 180;
+                g.LineTo(new Point(cx + Math.Cos(a) * w * 0.46, innerCy + Math.Sin(a) * h * 0.85));
+            }
+            g.EndFigure(true);
+        }
+        context.DrawGeometry(CrescentBrushes[Math.Clamp(c.Tier - 2, 0, 2)], null, geo);
+
+        // Bright line along the top edge
+        var core = new StreamGeometry();
+        using (var g = core.Open())
+        {
+            for (int i = 0; i <= steps; i++)
+            {
+                double a = (215 + 110.0 * i / steps) * Math.PI / 180;
+                var p = new Point(cx + Math.Cos(a) * w * 0.485, cy + 0.8 + Math.Sin(a) * h * 0.97);
+                if (i == 0) g.BeginFigure(p, false); else g.LineTo(p);
+            }
+            g.EndFigure(false);
+        }
+        context.DrawGeometry(null, CrescentCorePen, core);
     }
 
     private void DrawEffects(DrawingContext context, GameWorld world)

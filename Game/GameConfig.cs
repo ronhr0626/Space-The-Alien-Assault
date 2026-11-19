@@ -14,13 +14,13 @@ public static class GameConfig
 
     public const double SidePadding = 10;   // how close things may get to the screen edge
 
-    public const int StartLives = 3;
-    public const int MaxLives = 3;          // you can never have more than this
+    public const int StartLives = ;
+    public const int MaxLives = 4;          // you can never have more than this
     public const int ExtraLifeEvery = 5000; // points needed for an extra life
 
     // Test mode: skip the divers and the fleet, play only the city defense (set by "dotnet run -- city")
     public static bool CityOnly { get; set; }
 
     // Test mode: play only the jellyfish queen, again and again (set by "dotnet run -- queen")
-    public static bool QueenOnly { get; set; }=true;
+    public static bool QueenOnly { get; set; }
 }

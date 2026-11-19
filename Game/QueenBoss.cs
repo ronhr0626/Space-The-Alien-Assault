@@ -4,17 +4,27 @@ using System.Linq;
 
 namespace SpaceInvaders.Game;
 
-// A captured ship falling down after the queen is destroyed. Catch it to fly it.
+// What falls down after the queen is destroyed: a captured ship (Sprite) or a BONUS box (Sprite = null).
+// Fly into it to catch it.
 public class FallingShip
 {
-    public Sprite Sprite { get; }
+    public const double BonusWidth = 30;
+    public const double BonusHeight = 11;
+
+    public Sprite? Sprite { get; }
+    public bool IsBonus => Sprite == null;
     public double X { get; }
     public double Y { get; set; }
-    public double Width => Sprite.Width * Sprites.PlayerPixel;
-    public double Height => Sprite.Height * Sprites.PlayerPixel;
+    public double Width => Sprite != null ? Sprite.Width * Sprites.PlayerPixel : BonusWidth;
+    public double Height => Sprite != null ? Sprite.Height * Sprites.PlayerPixel : BonusHeight;
     public Hitbox Hitbox => new(X, Y, Width, Height);
 
-    public FallingShip(Sprite sprite, double centerX, double y)
+    // Small extra margin around the falling thing; GameWorld checks it against the
+    // visible pixels of your ship, so only a real touch counts
+    public const double CatchMargin = 2;
+    public Hitbox CatchBox => new(X - CatchMargin, Y - CatchMargin / 2, Width + CatchMargin * 2, Height + CatchMargin * 1.5);
+
+    public FallingShip(Sprite? sprite, double centerX, double y)
     {
         Sprite = sprite;
         X = centerX - Width / 2;
@@ -22,7 +32,8 @@ public class FallingShip
     }
 }
 
-// The jellyfish queen: swims from side to side with 3 scouts on top.
+// The jellyfish queen: swims across the screen like a conveyor belt (out one side, in the other)
+// with scouts on top. Several queens can share the belt, spread out evenly.
 // Every shot blows a small hole in her body and tentacles. The window can't be hurt,
 // the green ring around the eye is tough, and the eye is the weak spot:
 // when it breaks the queen explodes and the captured ship falls free
@@ -30,7 +41,7 @@ public class FallingShip
 public class QueenBoss
 {
     public enum QueenState { Entering, Fighting, Leaving, Exploding, Released, Done }
-    public enum QueenOutcome { None, BonusWon, ShipCaught, ShipLost, Escaped }
+    public enum QueenOutcome { None, BonusWon, BonusMissed, ShipCaught, ShipLost, Escaped }
 
     // Size of the queen in game units (one pixel of QueenArt = one game unit)
     public const double Width = QueenArt.Width;
@@ -41,10 +52,12 @@ public class QueenBoss
     public const double PupilCenterX = 50, PupilCenterY = 82.5;
 
     // ---- Tuning ----
-    private const double TargetY = 24;          // where she stops when she has swum in
+    private const double TargetY = 24;          // where she stops when she has swum in (3 scouts)
+    private const double EscortRowHeight = 13;  // each extra row of scouts pushes her this much lower
     private const double EnterSpeed = 80;
     private const double LeaveSpeed = 70;
-    private const int MaxPasses = 3;            // trips from side to side before she leaves
+    private const int MaxLaps = 3;              // trips around the belt before she leaves
+    private const double OffscreenGap = 40;     // extra distance outside the screen before she comes back in
     private const int PupilHp = 3;              // hits on the eye to destroy her
     private const double EscortDelay = 5.5;     // seconds the scouts sit on top before diving
     private const double EscortGap = 1.0;       // seconds between each scout dive
@@ -52,16 +65,18 @@ public class QueenBoss
     private const double EscortDiveTime = 3.0;  // seconds for one dive
     private const double EscortShotSpeed = 130;
     private const double FallSpeed = 45;        // how fast the freed ship falls
-    private const int BonusPerLevel = 500;
+    private const int BonusPerLevel = 250;      // BONUS box = 250 x wave
     private const double CraterRadius = 2.5;    // size of the hole a shot makes in the body
     private const int RingHp = 1;               // hits each piece of the armor ring can take (1 = like the body)
 
     private readonly int _level;
+    private readonly int _escortCount;   // 3 per cannon you have: 3, 6, 9 or 12
     private double _time;
     private double _escortTimer;
     private double _respawnTimer;
     private double _doneTimer;
-    private int _direction = 1;
+    private readonly int _direction;            // 1 = swims right, -1 = swims left
+    private double _beltPos;                    // position along the belt, 0 .. BeltLength
     private int _pupilHp = PupilHp;
 
     // Damage: cells that have been shot away, and what is left of the armor ring
@@ -77,7 +92,11 @@ public class QueenBoss
     public double Y { get; private set; } = -Height - 10;
     public QueenState State { get; private set; } = QueenState.Entering;
     public QueenOutcome Outcome { get; private set; } = QueenOutcome.None;
-    public int Passes { get; private set; }
+    public int Laps { get; private set; }
+
+    // The belt runs from fully outside the left edge to fully outside the right edge
+    private static double BeltStart => -Width - OffscreenGap / 2;
+    private static double BeltLength => GameConfig.Width + Width + OffscreenGap;
 
     // The ship inside the window. null = a BONUS queen.
     public Sprite? Captive { get; }
@@ -96,13 +115,20 @@ public class QueenBoss
     public bool IsDone => State == QueenState.Done;
     public int BonusPoints => BonusPerLevel * _level;
 
-    private double MoveSpeed => Math.Min(80, 50 + (_level - 1) * 2);
+    // Speed along the belt: slow so you get time to shoot while she crosses (25 on wave 1, max 40)
+    private double MoveSpeed => Math.Min(40, 25 + (_level - 1) * 1);
 
-    public QueenBoss(int level, Sprite? captive)
+    // slot / slotCount spreads several queens evenly along the belt (slot 0 starts in the middle)
+    public QueenBoss(int level, Sprite? captive, int escortCount = 3, int direction = 1, int slot = 0, int slotCount = 1)
     {
         _level = level;
         Captive = captive;
-        X = (GameConfig.Width - Width) / 2;
+        _escortCount = Math.Max(1, escortCount);
+        _direction = direction >= 0 ? 1 : -1;
+
+        double middle = (GameConfig.Width - Width) / 2 - BeltStart;
+        _beltPos = (middle + slot * BeltLength / Math.Max(1, slotCount)) % BeltLength;
+        X = BeltX();
 
         for (int r = 0; r < QueenArt.Height; r++)
             for (int c = 0; c < QueenArt.Width; c++)
@@ -110,6 +136,16 @@ public class QueenBoss
 
         SpawnEscorts();
     }
+
+    // Screen X for the current belt position (mirrored when she swims left)
+    private double BeltX()
+    {
+        double x = BeltStart + _beltPos;
+        return _direction > 0 ? x : GameConfig.Width - Width - x;
+    }
+
+    // True when the whole queen is inside the screen
+    public bool IsOnScreen => X >= 0 && X + Width <= GameConfig.Width;
 
     // ---- Pixel helpers ----
 
@@ -164,24 +200,24 @@ public class QueenBoss
         {
             case QueenState.Entering:
                 Y += EnterSpeed * dt;
-                if (Y >= TargetY)
+                double targetY = TargetY + (EscortRows - 1) * EscortRowHeight;   // room for every row of scouts
+                if (Y >= targetY)
                 {
-                    Y = TargetY;
+                    Y = targetY;
                     State = QueenState.Fighting;
                 }
                 break;
 
             case QueenState.Fighting:
-                X += _direction * MoveSpeed * dt;
-                double min = GameConfig.SidePadding;
-                double max = GameConfig.Width - GameConfig.SidePadding - Width;
-                if (X <= min || X >= max)
+                // Move along the belt; going out one side brings her back in on the other
+                _beltPos += MoveSpeed * dt;
+                if (_beltPos >= BeltLength)
                 {
-                    X = Math.Clamp(X, min, max);
-                    _direction = -_direction;
-                    Passes++;
-                    if (Passes >= MaxPasses) State = QueenState.Leaving;
+                    _beltPos -= BeltLength;
+                    Laps++;
+                    if (Laps >= MaxLaps) State = QueenState.Leaving;
                 }
+                X = BeltX();
                 break;
 
             case QueenState.Leaving:
@@ -204,8 +240,8 @@ public class QueenBoss
                     Falling.Y += FallSpeed * dt;
                     if (Falling.Y > GameConfig.GroundY)
                     {
+                        Outcome = Falling.IsBonus ? QueenOutcome.BonusMissed : QueenOutcome.ShipLost;
                         Falling = null;
-                        Outcome = QueenOutcome.ShipLost;
                         State = QueenState.Done;
                     }
                 }
@@ -217,12 +253,19 @@ public class QueenBoss
 
     // ---- Scouts on top of the queen ----
 
+    private int EscortRows => (_escortCount + 2) / 3;
+
+    // Scouts sit in rows of 3 on top of the queen; each extra row floats a bit higher
     private void SpawnEscorts()
     {
         Escorts.Clear();
-        Escorts.Add(new Diver(1, 14, -12));
-        Escorts.Add(new Diver(0, 42, -15));
-        Escorts.Add(new Diver(1, 70, -12));
+        double[] xs = { 14, 42, 70 };
+        for (int i = 0; i < _escortCount; i++)
+        {
+            int row = i / 3, col = i % 3;
+            double y = -12 - row * EscortRowHeight - (col == 1 ? 3 : 0);
+            Escorts.Add(new Diver(col == 1 ? 0 : 1, xs[col], y));
+        }
         _escortTimer = 0;
         PlaceEscortsAtHome();
     }
@@ -274,7 +317,9 @@ public class QueenBoss
                 int haveLeft = Escorts.Count(e => e.State != Diver.DiverState.Home || !e.Alive);
                 if (haveLeft < shouldHaveLeft)
                 {
-                    var next = Escorts.FirstOrDefault(e => e.Alive && e.State == Diver.DiverState.Home);
+                    // Only scouts that are on screen dive (the queen may be outside the edge)
+                    var next = Escorts.FirstOrDefault(e => e.Alive && e.State == Diver.DiverState.Home
+                                                          && e.X >= 0 && e.X + e.Width <= GameConfig.Width);
                     if (next != null) StartDive(next, playerCenterX);
                 }
             }
@@ -318,7 +363,8 @@ public class QueenBoss
     // ---- Player shots ----
 
     // Returns true if the shot hit something here (the shot is then used up)
-    public bool HandleShot(Hitbox shot)
+    // craterRadius: size of the hole (bigger for wide crescent shots)
+    public bool HandleShot(Hitbox shot, double craterRadius = CraterRadius)
     {
         // Scouts first
         var escort = Escorts.FirstOrDefault(e => e.Alive && e.Hitbox.Intersects(shot));
@@ -344,7 +390,7 @@ public class QueenBoss
             for (int c = c0; c <= c1; c++)
             {
                 if (!IsSolid(r, c)) continue;
-                HitCell(r, c);
+                HitCell(r, c, craterRadius);
                 return true;
             }
         }
@@ -352,7 +398,7 @@ public class QueenBoss
         return false;   // the shot flies through a hole
     }
 
-    private void HitCell(int r, int c)
+    private void HitCell(int r, int c, double craterRadius)
     {
         switch (PartAt(r, c))
         {
@@ -371,38 +417,39 @@ public class QueenBoss
 
             case 'r':
                 // Armor ring: each piece takes a few hits
-                DamageRing(r, c);
+                DamageRing(r, c, Math.Max(2, craterRadius * 0.6));
                 NewEffects.Add(new Effect(X + c - 6, Y + r, 0.15, 4));
                 break;
 
             default:
                 // Body or tentacle: blow a small hole
-                Crater(r, c);
+                Crater(r, c, craterRadius);
                 NewEffects.Add(new Effect(X + c - 6, Y + r - 3, 0.15, 2));
                 break;
         }
     }
 
     // Removes body and tentacle cells in a small circle (never the window, ring or eye)
-    private void Crater(int row, int col)
+    private void Crater(int row, int col, double radius)
     {
-        int rad = (int)Math.Ceiling(CraterRadius);
+        int rad = (int)Math.Ceiling(radius);
         for (int r = row - rad; r <= row + rad; r++)
             for (int c = col - rad; c <= col + rad; c++)
             {
                 if (r < 0 || r >= QueenArt.Height || c < 0 || c >= QueenArt.Width) continue;
                 if (PartAt(r, c) != '.') continue;
-                if ((r - row) * (r - row) + (c - col) * (c - col) > CraterRadius * CraterRadius) continue;
+                if ((r - row) * (r - row) + (c - col) * (c - col) > radius * radius) continue;
                 _gone[r, c] = true;
             }
         _runsDirty = true;
     }
 
     // Weakens the ring around the hit; pieces with no hits left disappear
-    private void DamageRing(int row, int col)
+    private void DamageRing(int row, int col, double radius)
     {
-        for (int r = row - 2; r <= row + 2; r++)
-            for (int c = col - 2; c <= col + 2; c++)
+        int rad = (int)Math.Ceiling(radius);
+        for (int r = row - rad; r <= row + rad; r++)
+            for (int c = col - rad; c <= col + rad; c++)
             {
                 if (r < 0 || r >= QueenArt.Height || c < 0 || c >= QueenArt.Width) continue;
                 if (PartAt(r, c) != 'r' || _gone[r, c]) continue;
@@ -422,28 +469,19 @@ public class QueenBoss
             NewEffects.Add(new Effect(ex, ey, 0.4 + rng.NextDouble() * 0.6, i % 2 == 0 ? 2 : 3));
         }
 
-        if (Captive != null)
-        {
-            // The window breaks and the ship starts to fall
-            Falling = new FallingShip(Captive, X + WindowX + WindowWidth / 2, Y + WindowY + 4);
-            State = QueenState.Released;
-        }
-        else
-        {
-            PointsEarned += BonusPoints;
-            NewEffects.Add(new Effect(X + 25, Y + 40, 1.5, 5, $"BONUS {BonusPoints}"));
-            Outcome = QueenOutcome.BonusWon;
-            _doneTimer = 1.2;
-            State = QueenState.Exploding;
-        }
+        // The window breaks and the ship (or the BONUS box) starts to fall
+        double fallX = Math.Clamp(X + WindowX + WindowWidth / 2, GameConfig.SidePadding + 25, GameConfig.Width - GameConfig.SidePadding - 25);
+        Falling = new FallingShip(Captive, fallX, Y + WindowY + 4);
+        State = QueenState.Released;
     }
 
-    // Called by GameWorld when the player touches the falling ship
+    // Called by GameWorld when the player touches the falling ship or BONUS box.
+    // GameWorld gives the reward (new ship or BonusPoints) when it reads Outcome.
     public void CatchShip()
     {
         if (Falling == null) return;
+        Outcome = Falling.IsBonus ? QueenOutcome.BonusWon : QueenOutcome.ShipCaught;
         Falling = null;
-        Outcome = QueenOutcome.ShipCaught;
         State = QueenState.Done;
     }
 }

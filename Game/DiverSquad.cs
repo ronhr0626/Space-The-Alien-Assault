@@ -68,7 +68,13 @@ public class DiverSquad
     private const double ReturnSpeed = 90;     // pixels per second when flying back to the pyramid
     private const int SmallestRow = 3;
     private const int MaxTopRow = 9;
-    private const double RandomDiveChance = 0.25; // share of dives that go somewhere random instead of at the player
+
+    // ---- Difficulty tuning ----
+    private const double OppositeSideChance = 0.5; // share of dives that go to the mirror side instead of at the player
+    private const double StartDiveGap = 2.6;       // seconds between dives on wave 1 (on average)
+    private const double DiveGapPerLevel = 0.25;   // how much shorter the gap gets each wave (was 0.35)
+    private const double MinDiveGap = 1.2;         // shortest gap on high waves (was 0.6)
+    private const int MaxDivers = 3;               // most aliens diving at the same time (was 4)
 
     private readonly int _level;
     private double _time;
@@ -108,7 +114,7 @@ public class DiverSquad
     // Difficulty per wave. Wave 1 is slow and gentle, then it speeds up.
     private double DiveDuration => Math.Max(2.5, 4.0 - (_level - 1) * 0.4);      // seconds for one dive (lower = faster), never faster than 2.5
     private double DiveShotSpeed => Math.Min(190, 100 + (_level - 1) * 15);      // speed of the bullet they drop
-    private int MaxDivingAtOnce => Math.Min(_level, 4);                           // wave 1 = one at a time
+    private int MaxDivingAtOnce => Math.Min(_level, MaxDivers);                   // wave 1 = one at a time
 
     public IEnumerable<Diver> Alive => Divers.Where(d => d.Alive);
     public int AliveCount => Divers.Count(d => d.Alive);
@@ -177,9 +183,9 @@ public class DiverSquad
         diver.StartX = diver.X;
         diver.StartY = diver.Y;
 
-        // Most dive at the player, but now and then one goes somewhere random to surprise
-        double targetCenter = rng.NextDouble() < RandomDiveChance
-            ? GameConfig.SidePadding + rng.NextDouble() * (GameConfig.Width - 2 * GameConfig.SidePadding)
+        // Half dive at the player, half at the mirror side of the screen
+        double targetCenter = rng.NextDouble() < OppositeSideChance
+            ? GameConfig.Width - playerCenterX
             : playerCenterX;
         diver.TargetX = targetCenter - diver.Width / 2;
         diver.Swing = diver.StartX < targetCenter ? -1 : 1;
@@ -238,10 +244,10 @@ public class DiverSquad
         }
     }
 
-    // Faster dives on higher waves and when few aliens are left
+    // Shorter gaps between dives on higher waves and when few aliens are left
     private void ResetDiveTimer(Random rng)
     {
-        double baseTime = Math.Max(0.6, 2.6 - (_level - 1) * 0.35);   // wave 1: about every 2.6 seconds
+        double baseTime = Math.Max(MinDiveGap, StartDiveGap - (_level - 1) * DiveGapPerLevel);
         if (AliveCount > 0 && AliveCount <= 3) baseTime *= 0.6;
         _diveTimer = baseTime * (0.6 + rng.NextDouble() * 0.8);
     }

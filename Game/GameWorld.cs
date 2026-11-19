@@ -19,21 +19,33 @@ public class GameWorld
     private const int IntactCityBonus = 500;
     private const int DamagedCityBonus = 100;
 
-    // Test: which wave a new game starts on (1 = normal). Try 4, 8 or 12 to test the new ships.
-    private const int StartWave = 1;
+    // Test: which wave a new game starts on (1 = normal)
+    private const int StartWave = 6;
 
-    // Twin ship: where the two beams leave the ship, measured from its left edge (top of each wing)
-    private const double TwinGunLeftX = 3 * Sprites.PlayerPixel;
-    private const double TwinGunRightX = 15 * Sprites.PlayerPixel;
+    // Test mode "dotnet run -- queen": start on this wave, with the ship you would normally have there
+    private const int QueenTestWave = 12;
+    private static Sprite QueenTestShip => Sprites.ShipForWave(QueenTestWave);
 
-    // Triple ship: left wing, middle (between the two rings) and right wing
-    private const double TripleGunLeftX = 3 * Sprites.PlayerPixel;
-    private const double TripleGunMiddleX = 12 * Sprites.PlayerPixel;
-    private const double TripleGunRightX = 21 * Sprites.PlayerPixel;
+    // More queens on high waves (they share the belt), and the scouts are split between them
+    private static int QueenCount(int wave) => wave >= 25 ? 3 : wave >= 15 ? 2 : 1;
+    private const int MaxScoutsTotal = 12;
 
-    // Quad ship: both wing tips and between each of the three rings
-    private static readonly double[] QuadGunX =
-        { 3 * Sprites.PlayerPixel, 12 * Sprites.PlayerPixel, 18 * Sprites.PlayerPixel, 27 * Sprites.PlayerPixel };
+    // The queen at the end of these waves holds your next ship. All other queens drop a BONUS:
+    // 2 bonus waves, ship, 3 bonus waves, ship, 4 bonus waves, last ship.
+    private static bool IsShipWave(int wave) => wave == 3 || wave == 7 || wave == 12;
+
+    // Beams: where the shots leave each ship, measured from its left edge
+    private static readonly double[] TwinGunX = { 3 * Sprites.PlayerPixel, 15 * Sprites.PlayerPixel };
+    private static readonly double[] TripleGunX = { 3 * Sprites.PlayerPixel, 12 * Sprites.PlayerPixel, 21 * Sprites.PlayerPixel };
+    private static readonly double[] QuadGunX = { 3 * Sprites.PlayerPixel, 12 * Sprites.PlayerPixel, 18 * Sprites.PlayerPixel, 27 * Sprites.PlayerPixel };
+
+    // After the beams: ship 4 switches to crescent waves, 2 in a V from wave 14, 3 in a fan from wave 20
+    private const int CrescentStartWave = 14;
+    private static int CrescentsPerVolley(int wave) => wave >= 20 ? 3 : 2;
+    private const double CrescentSpread = 0.12;   // sideways drift of the outer crescents
+
+    // An extra life every 2 waves (only if you have lost one, max 3)
+    private const int ExtraLifeEveryWaves = 2;
 
     private const string ScoutsBanner = "SCOUTS ARRIVED";
     private const string FleetBanner = "FLEET ARRIVED";
@@ -44,7 +56,6 @@ public class GameWorld
     private double _gameOverTimer;   // > 0 while the last explosion plays
     private double _alienFireTimer;
     private double _ufoTimer;
-    private int _nextExtraLife = GameConfig.ExtraLifeEvery;
     private int _diversShot;          // divers shot this wave, used to build the bunkers
     private int _nextCityRebuild = CityRebuildEvery;
     private readonly Queue<string> _bannerQueue = new();   // banners shown one after another
@@ -53,13 +64,12 @@ public class GameWorld
     public DiverSquad? Squad { get; private set; }    // part 1 of the wave (null when done)
     public AlienFleet? Fleet { get; private set; }    // part 2 of the wave (null until the squad is cleared)
     public CityDefense? Defense { get; private set; } // part 3 of the wave (null until the fleet is cleared)
-    public QueenBoss? Queen { get; private set; }     // part 4: the jellyfish queen (test mode for now)
+    public List<QueenBoss> Queens { get; } = new();   // part 4: the jellyfish queen(s), empty when not in that part
     public List<City> Cities { get; } = new();        // kept for the whole game, damage stays between waves
     public List<Bunker> Bunkers { get; } = new();
-    public Bullet? PlayerShot { get; private set; }   // the player's shot (left wing beam on the twin ship)
-    public Bullet? PlayerShot2 { get; private set; }  // second beam (twin and triple ship)
-    public Bullet? PlayerShot3 { get; private set; }  // third beam (triple and quad ship)
-    public Bullet? PlayerShot4 { get; private set; }  // fourth beam (quad ship only)
+    public List<Bullet> PlayerShots { get; } = new(); // the beams: 1 (X-Fighter), 2, 3 or 4 per volley
+    public List<Crescent> Crescents { get; } = new(); // crescent waves (ship 4 from wave 14)
+    private double _fireCooldown;
     public List<Bullet> AlienShots { get; } = new();
     public Ufo? Ufo { get; private set; }
     public List<Effect> Effects { get; } = new();
@@ -96,17 +106,20 @@ public class GameWorld
         for (int i = 0; i < CityCount; i++)
             Cities.Add(new City(110 + i * 105, GameConfig.GroundY - 3));
 
-        // "GET READY" first, then the scouts
-        ShowBanners("GET READY", ScoutsBanner);
+        // "GET READY" first (or "WAVE 12" when starting later), then the scouts
+        ShowBanners(Level > 1 ? $"WAVE {Level}" : "GET READY", ScoutsBanner);
 
         // Test mode: jump straight to the city defense
         if (GameConfig.CityOnly) StartCityPhase();
 
-        // Test mode: jump straight to the jellyfish queen
+        // Test mode: only the jellyfish queens (dotnet run -- queen), from QueenTestWave with QueenTestShip
         if (GameConfig.QueenOnly)
         {
+            Level = QueenTestWave;
+            Sprites.CurrentPlayer = QueenTestShip;
+            Player.Reset();
             StartQueenPhase();
-            ShowBanners("QUEEN ARRIVED");
+            ShowBanners($"WAVE {Level}", "QUEEN ARRIVED");
         }
     }
 
@@ -145,7 +158,7 @@ public class GameWorld
         }
 
         // Part 4: the jellyfish queen
-        if (Queen != null)
+        if (Queens.Count > 0)
         {
             UpdateQueenPhase(dt, input);
             return;
@@ -167,7 +180,6 @@ public class GameWorld
 
         UpdateAlienShots(dt);
         if (Fleet != null) UpdateUfo(dt);
-        CheckExtraLife();
 
         // Squad gone -> the fleet arrives. Fleet gone -> defend the cities.
         if (Squad != null && Squad.IsCleared) StartFleetPhase();
@@ -193,7 +205,6 @@ public class GameWorld
         Defense.Update(dt, input, _rng);
         Score += Defense.PointsEarned;
         Effects.AddRange(Defense.NewEffects);
-        CheckExtraLife();
 
         // All cities gone: the game is lost
         if (Defense.AllCitiesDestroyed)
@@ -209,60 +220,74 @@ public class GameWorld
         if (Defense.IsCleared) EndCityPhase();
     }
 
+    private bool UsesCrescents => Sprites.CurrentPlayer == Sprites.PlayerQuad && Level >= CrescentStartWave;
+
     private void UpdatePlayer(double dt, InputState input)
     {
         Player.Update(dt, input);
+        _fireCooldown = Math.Max(0, _fireCooldown - dt);
+        if (!input.Fire) return;
 
-        // A new volley only when the previous one is gone
-        if (!input.Fire || PlayerShot != null || PlayerShot2 != null || PlayerShot3 != null || PlayerShot4 != null) return;
+        if (!UsesCrescents)
+        {
+            // The classic way: a new volley only when the previous one is gone
+            if (PlayerShots.Count > 0) return;
 
-        double y = Player.Y - Bullet.Height;
-        if (Sprites.CurrentPlayer == Sprites.PlayerQuad)
-        {
-            // Quad ship: four beams
-            PlayerShot = new Bullet(Player.X + QuadGunX[0], y, PlayerShotSpeed);
-            PlayerShot2 = new Bullet(Player.X + QuadGunX[1], y, PlayerShotSpeed);
-            PlayerShot3 = new Bullet(Player.X + QuadGunX[2], y, PlayerShotSpeed);
-            PlayerShot4 = new Bullet(Player.X + QuadGunX[3], y, PlayerShotSpeed);
+            double y = Player.Y - Bullet.Height;
+            var ship = Sprites.CurrentPlayer;
+            double[] guns = ship == Sprites.PlayerQuad ? QuadGunX
+                          : ship == Sprites.PlayerTriple ? TripleGunX
+                          : ship == Sprites.PlayerTwin ? TwinGunX
+                          : new[] { Player.Width / 2 };   // X-Fighter: one shot from the middle
+            foreach (double gx in guns)
+                PlayerShots.Add(new Bullet(Player.X + gx, y, PlayerShotSpeed));
+            return;
         }
-        else if (Sprites.CurrentPlayer == Sprites.PlayerTriple)
+
+        // Crescents: hold fire for a new volley every FireInterval, up to MaxVolleys volleys in the air
+        var style = Crescent.StyleFor(Sprites.PlayerQuad)!;
+        int perVolley = CrescentsPerVolley(Level);
+        if (_fireCooldown > 0 || Crescents.Count + perVolley > style.MaxVolleys * perVolley) return;
+
+        double top = Player.Y - 4;
+        if (perVolley == 2)
         {
-            // Triple ship: three beams, from both wing tips and the middle
-            PlayerShot = new Bullet(Player.X + TripleGunLeftX, y, PlayerShotSpeed);
-            PlayerShot2 = new Bullet(Player.X + TripleGunMiddleX, y, PlayerShotSpeed);
-            PlayerShot3 = new Bullet(Player.X + TripleGunRightX, y, PlayerShotSpeed);
-        }
-        else if (Sprites.CurrentPlayer == Sprites.PlayerTwin)
-        {
-            // Twin ship: two beams, one from each wing tip
-            PlayerShot = new Bullet(Player.X + TwinGunLeftX, y, PlayerShotSpeed);
-            PlayerShot2 = new Bullet(Player.X + TwinGunRightX, y, PlayerShotSpeed);
+            Crescents.Add(new Crescent(style, Player.CenterX - 6, top, -CrescentSpread));
+            Crescents.Add(new Crescent(style, Player.CenterX + 6, top, CrescentSpread));
         }
         else
         {
-            // X-Fighter: one shot from the middle
-            PlayerShot = new Bullet(Player.CenterX, y, PlayerShotSpeed);
+            Crescents.Add(new Crescent(style, Player.CenterX - 8, top + 2, -CrescentSpread));
+            Crescents.Add(new Crescent(style, Player.CenterX, top - 2, 0));
+            Crescents.Add(new Crescent(style, Player.CenterX + 8, top + 2, CrescentSpread));
         }
+        _fireCooldown = style.FireInterval;
     }
 
     private void UpdatePlayerShots(double dt)
     {
-        PlayerShot = UpdateShot(PlayerShot, dt);
-        PlayerShot2 = UpdateShot(PlayerShot2, dt);
-        PlayerShot3 = UpdateShot(PlayerShot3, dt);
-        PlayerShot4 = UpdateShot(PlayerShot4, dt);
+        for (int i = PlayerShots.Count - 1; i >= 0; i--)
+        {
+            var b = PlayerShots[i];
+            b.Update(dt);
+            if (b.IsOffScreen || HitTarget(b.Hitbox, 2.5))
+                PlayerShots.RemoveAt(i);
+        }
+
+        for (int i = Crescents.Count - 1; i >= 0; i--)
+        {
+            var c = Crescents[i];
+            c.Update(dt);
+            // A crescent makes a hole as wide as itself in the queen and the igloos
+            if (c.IsOffScreen || HitTarget(c.Hitbox, Math.Max(2.5, c.Width / 4)))
+                Crescents.RemoveAt(i);
+        }
     }
 
-    // Moves one player shot and checks what it hits. Returns null when the shot is used up.
-    private Bullet? UpdateShot(Bullet? bullet, double dt)
+    // Checks what a player shot (bullet or crescent) hits. Returns true when it hit something.
+    // craterRadius = size of the hole it makes in the queen.
+    private bool HitTarget(Hitbox shot, double craterRadius)
     {
-        if (bullet == null) return null;
-
-        bullet.Update(dt);
-        var shot = bullet.Hitbox;
-
-        if (bullet.IsOffScreen) return null;
-
         // Hit a diver?
         var diver = Squad?.HitTest(shot);
         if (diver != null)
@@ -273,7 +298,7 @@ public class GameWorld
             Effects.Add(new Effect(diver.X, diver.Y, 0.25, diver.Type));
             if (diver.IsDiving)
                 Effects.Add(new Effect(diver.X - 10, diver.Y - 12, 1.0, diver.Type, $"DOUBLE {diver.Points}")); // show the double points
-            return null;
+            return true;
         }
 
         // Hit an alien in the fleet?
@@ -283,7 +308,7 @@ public class GameWorld
             alien.Alive = false;
             Score += alien.Points;
             Effects.Add(new Effect(alien.X, alien.Y, 0.25, alien.Type));
-            return null;
+            return true;
         }
 
         // Hit the mystery ship?
@@ -293,28 +318,31 @@ public class GameWorld
             Effects.Add(new Effect(Ufo.X, Ufo.Y, 1.0, 3, Ufo.Points.ToString()));
             Ufo = null;
             ResetUfoTimer();
-            return null;
+            return true;
         }
 
         // Hit the queen, her scouts or the falling ship?
-        if (Queen != null && Queen.HandleShot(shot))
-            return null;
+        foreach (var queen in Queens)
+            if (queen.HandleShot(shot, craterRadius))
+                return true;
 
         // Shot hits an alien shot: both disappear
         var enemyShot = AlienShots.FirstOrDefault(s => s.Hitbox.Intersects(shot));
         if (enemyShot != null)
         {
             AlienShots.Remove(enemyShot);
-            Effects.Add(new Effect(bullet.X - 6, bullet.Y, 0.15, 4));
-            return null;
+            Effects.Add(new Effect(shot.X + shot.Width / 2 - 6, shot.Y, 0.15, 4));
+            return true;
         }
 
         // Hit a bunker?
         if (Bunkers.Any(b => b.TryHit(shot, fromAbove: false, _rng)))
-            return null;
+            return true;
 
-        return bullet;
+        return false;
     }
+
+
 
     // ---- Part 4: the jellyfish queen ----
 
@@ -327,86 +355,158 @@ public class GameWorld
         ClearPlayerShots();
         AlienShots.Clear();
         Ufo = null;
+        Queens.Clear();
 
-        // Test: the queen always holds your next ship (a BONUS queen when you already fly the biggest)
-        Queen = new QueenBoss(Level, Sprites.NextShip(Sprites.CurrentPlayer));
+        int count = QueenCount(Level);
+
+        // 3 scouts per cannon you have (3, 6, 9, 12), max 12 in total, split between the queens
+        int scouts = Math.Min(MaxScoutsTotal, 3 * Sprites.CannonCount(Sprites.CurrentPlayer));
+        int scoutsEach = Math.Max(3, scouts / count);
+
+        // The belt runs right on odd waves and left on even waves
+        int direction = Level % 2 == 1 ? 1 : -1;
+
+        for (int i = 0; i < count; i++)
+        {
+            // Ship waves (3, 7, 12) hold your next ship in the first queen; the rest drop a BONUS.
+            // If you missed a ship, the next ship queen holds the same one again.
+            Sprite? captive = i == 0 && IsShipWave(Level) ? Sprites.NextShip(Sprites.CurrentPlayer) : null;
+            Queens.Add(new QueenBoss(Level, captive, scoutsEach, direction, i, count));
+        }
     }
 
     private void UpdateQueenPhase(double dt, InputState input)
     {
-        if (Queen == null) return;
+        if (Queens.Count == 0) return;
 
         UpdatePlayer(dt, input);
         UpdatePlayerShots(dt);
 
-        Queen.Update(dt, Player.CenterX, _rng);
-        AlienShots.AddRange(Queen.NewShots);
-        Score += Queen.PointsEarned;
-        Effects.AddRange(Queen.NewEffects);
-
-        // Diving scouts crashing into the player
-        foreach (var escort in Queen.Escorts.Where(e => e.Alive && e.IsDiving))
+        foreach (var queen in Queens)
         {
-            if (escort.Hitbox.Intersects(Player.Hitbox))
-            {
-                escort.Alive = false;
-                Effects.Add(new Effect(escort.X, escort.Y, 0.25, escort.Type));
-                KillPlayer();
-                return;
-            }
-        }
+            queen.Update(dt, Player.CenterX, _rng);
+            AlienShots.AddRange(queen.NewShots);
+            Score += queen.PointsEarned;
+            Effects.AddRange(queen.NewEffects);
 
-        // Catch the freed ship by flying into it
-        if (Queen.Falling != null && Queen.Falling.Hitbox.Intersects(Player.Hitbox))
-            Queen.CatchShip();
+            // Diving scouts crashing into the player
+            foreach (var escort in queen.Escorts.Where(e => e.Alive && e.IsDiving))
+            {
+                if (escort.Hitbox.Intersects(Player.Hitbox))
+                {
+                    escort.Alive = false;
+                    Effects.Add(new Effect(escort.X, escort.Y, 0.25, escort.Type));
+                    KillPlayer();
+                    return;
+                }
+            }
+
+            // Catch the freed ship or BONUS box by flying into it
+            if (queen.Falling != null && TouchesPlayerShip(queen.Falling.CatchBox))
+                CatchFalling(queen);
+        }
 
         UpdateAlienShots(dt);
         if (_gameOverTimer > 0 || _respawnTimer > 0) return;
-        CheckExtraLife();
 
-        if (Queen.IsDone) EndQueenPhase();
+        if (Queens.All(q => q.IsDone)) EndQueenPhase();
+    }
+
+    // The reward is given right away, so you see it happen
+    private void CatchFalling(QueenBoss queen)
+    {
+        var f = queen.Falling;
+        if (f == null) return;
+        queen.CatchShip();
+
+        if (f.IsBonus)
+        {
+            Score += queen.BonusPoints;
+            Effects.Add(new Effect(f.X - 4, f.Y - 14, 1.2, 4, $"+{queen.BonusPoints}"));
+        }
+        else
+        {
+            Sprites.CurrentPlayer = f.Sprite!;   // the wider ship is kept inside the screen by Player.Update
+            Effects.Add(new Effect(f.X - 10, f.Y - 14, 1.5, 5, "NEW FIGHTER!"));
+        }
+    }
+
+    // True if the box touches a visible pixel of the player's ship (not the empty space between the wings)
+    private bool TouchesPlayerShip(Hitbox box)
+    {
+        if (!box.Intersects(Player.Hitbox)) return false;   // quick check first
+
+        var sprite = Sprites.CurrentPlayer;
+        const double px = Sprites.PlayerPixel;
+        foreach (var runs in new[] { sprite.Runs, sprite.AccentRuns })
+        {
+            foreach (var (row, col, length) in runs)
+            {
+                var piece = new Hitbox(Player.X + col * px, Player.Y + row * px, length * px, px);
+                if (piece.Intersects(box)) return true;
+            }
+        }
+        return false;
     }
 
     private void EndQueenPhase()
     {
-        if (Queen == null) return;
+        if (Queens.Count == 0) return;
 
-        string result = Queen.Outcome switch
+        // Rewards from every queen
+        int bonus = 0;
+        int bonusBoxes = 0;
+        string? shipResult = null;
+        foreach (var queen in Queens)
         {
-            QueenBoss.QueenOutcome.BonusWon => $"QUEEN BONUS {Queen.BonusPoints}",
-            QueenBoss.QueenOutcome.ShipCaught => $"NEW FIGHTER: {Sprites.CannonCount(Queen.Captive!)} CANNONS!",
-            QueenBoss.QueenOutcome.ShipLost => "FIGHTER LOST",
-            _ => "THE QUEEN ESCAPED",
-        };
-
-        if (Queen.Outcome == QueenBoss.QueenOutcome.ShipCaught)
+            if (queen.Captive == null) bonusBoxes++;
+            switch (queen.Outcome)
+            {
+                case QueenBoss.QueenOutcome.BonusWon:
+                    bonus += queen.BonusPoints;   // already added to Score when caught
+                    break;
+                case QueenBoss.QueenOutcome.ShipCaught:
+                    shipResult = $"NEW FIGHTER: {Sprites.CannonCount(queen.Captive!)} CANNONS!";
+                    break;
+                case QueenBoss.QueenOutcome.ShipLost:
+                case QueenBoss.QueenOutcome.Escaped when queen.Captive != null:
+                    shipResult = queen.Outcome == QueenBoss.QueenOutcome.ShipLost ? "FIGHTER LOST" : "THE QUEEN ESCAPED";
+                    break;
+            }
+        }
+        var results = new List<string>();
+        if (shipResult != null) results.Add(shipResult);
+        if (bonusBoxes > 0)
         {
-            Sprites.CurrentPlayer = Queen.Captive!;
-            Player.Reset();
+            if (bonus > 0) results.Add($"BONUS {bonus}!");
+            else if (Queens.All(q => q.Outcome == QueenBoss.QueenOutcome.Escaped)) results.Add(Queens.Count > 1 ? "THE QUEENS ESCAPED" : "THE QUEEN ESCAPED");
+            else results.Add("BONUS MISSED");
         }
 
-        Queen = null;
+        Queens.Clear();
         ClearPlayerShots();
         AlienShots.Clear();
 
-        // Test mode: a new queen right away
+        // Next wave (in test mode straight to the next queen): results first, then "WAVE 16" ...
+        StartNextWave();
         if (GameConfig.QueenOnly)
         {
             StartQueenPhase();
-            ShowBanners(result, "QUEEN ARRIVED");
+            results.Add($"WAVE {Level}");
+            results.Add("QUEEN ARRIVED");
         }
         else
         {
-            ShowBanners(result);
+            results.Add(BannerText);
+            results.AddRange(_bannerQueue);
         }
+        ShowBanners(results.ToArray());
     }
 
     private void ClearPlayerShots()
     {
-        PlayerShot = null;
-        PlayerShot2 = null;
-        PlayerShot3 = null;
-        PlayerShot4 = null;
+        PlayerShots.Clear();
+        Crescents.Clear();
     }
 
     private void UpdateSquad(double dt)
@@ -585,33 +685,29 @@ public class GameWorld
             rebuilt = true;
         }
 
-        CheckExtraLife();
-        StartNextWave();
-        if (GameConfig.CityOnly) StartCityPhase();   // test mode: skip divers and fleet
+        string cityBanner = rebuilt ? $"CITY BONUS {bonus} - CITY REBUILT!" : $"CITY BONUS {bonus}";
 
-        // Show the bonus first, then the messages for what comes next ("WAVE 2", "SCOUTS ARRIVED")
-        var banners = new List<string>
+        if (GameConfig.CityOnly)
         {
-            rebuilt ? $"CITY BONUS {bonus} - CITY REBUILT!" : $"CITY BONUS {bonus}",
-            BannerText
-        };
-        banners.AddRange(_bannerQueue);
-        ShowBanners(banners.ToArray());
+            // Test mode: skip divers, fleet and queen, go straight to the next city defense
+            StartNextWave();
+            StartCityPhase();
+            ShowBanners(cityBanner, BannerText);
+            return;
+        }
+
+        // Part 4: the jellyfish queen ends the wave
+        StartQueenPhase();
+        ShowBanners(cityBanner, "QUEEN ARRIVED");
     }
 
     // New wave: a bigger diving squad first
     private void StartNextWave()
     {
         Level++;
-
-        // New ship on wave 4, 8 and 12
-        var newShip = Sprites.ShipForWave(Level);
-        bool upgraded = newShip != Sprites.CurrentPlayer;
-        Sprites.CurrentPlayer = newShip;
-
         Fleet = null;
         Defense = null;
-        Queen = null;
+        Queens.Clear();
         Squad = new DiverSquad(Level);
         Bunkers.Clear();      // no bunkers while the divers attack
         _diversShot = 0;
@@ -621,24 +717,19 @@ public class GameWorld
         ResetUfoTimer();
         Player.Reset();
 
-        if (upgraded)
-            ShowBanners($"WAVE {Level}", $"NEW FIGHTER: {Sprites.CannonCount(newShip)} CANNONS!", ScoutsBanner);
+        // You keep the ship you have. Every 2 waves you may get a life back.
+        if (GiveWaveLife())
+            ShowBanners($"WAVE {Level}", "EXTRA LIFE!", ScoutsBanner);
         else
             ShowBanners($"WAVE {Level}", ScoutsBanner);
     }
 
-    private void CheckExtraLife()
+    // Every ExtraLifeEveryWaves waves: an extra life, but only if you have lost one (never more than MaxLives)
+    private bool GiveWaveLife()
     {
-        if (Score < _nextExtraLife) return;
-
-        // Every 5000 points: an extra life, but only if you have lost one (never more than 3)
-        _nextExtraLife += GameConfig.ExtraLifeEvery;
-        if (Lives >= GameConfig.MaxLives) return;
-
+        if ((Level - 1) % ExtraLifeEveryWaves != 0 || Lives >= GameConfig.MaxLives) return false;
         Lives++;
-        // In the city defense the ship is hidden, so show "1UP" next to the lives instead
-        if (Defense != null) Effects.Add(new Effect(10, GameConfig.GroundY - 14, 1.2, 5, "1UP"));
-        else Effects.Add(new Effect(Player.X - 10, Player.Y - 20, 1.2, 5, "1UP"));
+        return true;
     }
 
     private void ResetBunkers(double build)
