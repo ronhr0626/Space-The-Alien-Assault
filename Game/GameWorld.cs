@@ -53,6 +53,7 @@ public class GameWorld
     public DiverSquad? Squad { get; private set; }    // part 1 of the wave (null when done)
     public AlienFleet? Fleet { get; private set; }    // part 2 of the wave (null until the squad is cleared)
     public CityDefense? Defense { get; private set; } // part 3 of the wave (null until the fleet is cleared)
+    public QueenBoss? Queen { get; private set; }     // part 4: the jellyfish queen (test mode for now)
     public List<City> Cities { get; } = new();        // kept for the whole game, damage stays between waves
     public List<Bunker> Bunkers { get; } = new();
     public Bullet? PlayerShot { get; private set; }   // the player's shot (left wing beam on the twin ship)
@@ -100,6 +101,13 @@ public class GameWorld
 
         // Test mode: jump straight to the city defense
         if (GameConfig.CityOnly) StartCityPhase();
+
+        // Test mode: jump straight to the jellyfish queen
+        if (GameConfig.QueenOnly)
+        {
+            StartQueenPhase();
+            ShowBanners("QUEEN ARRIVED");
+        }
     }
 
     public void Update(double dt, InputState input)
@@ -133,6 +141,13 @@ public class GameWorld
         {
             _respawnTimer -= dt;
             if (_respawnTimer <= 0) Player.Reset();
+            return;
+        }
+
+        // Part 4: the jellyfish queen
+        if (Queen != null)
+        {
+            UpdateQueenPhase(dt, input);
             return;
         }
 
@@ -281,6 +296,10 @@ public class GameWorld
             return null;
         }
 
+        // Hit the queen, her scouts or the falling ship?
+        if (Queen != null && Queen.HandleShot(shot))
+            return null;
+
         // Shot hits an alien shot: both disappear
         var enemyShot = AlienShots.FirstOrDefault(s => s.Hitbox.Intersects(shot));
         if (enemyShot != null)
@@ -295,6 +314,91 @@ public class GameWorld
             return null;
 
         return bullet;
+    }
+
+    // ---- Part 4: the jellyfish queen ----
+
+    private void StartQueenPhase()
+    {
+        Squad = null;
+        Fleet = null;
+        Defense = null;
+        Bunkers.Clear();
+        ClearPlayerShots();
+        AlienShots.Clear();
+        Ufo = null;
+
+        // Test: the queen always holds your next ship (a BONUS queen when you already fly the biggest)
+        Queen = new QueenBoss(Level, Sprites.NextShip(Sprites.CurrentPlayer));
+    }
+
+    private void UpdateQueenPhase(double dt, InputState input)
+    {
+        if (Queen == null) return;
+
+        UpdatePlayer(dt, input);
+        UpdatePlayerShots(dt);
+
+        Queen.Update(dt, Player.CenterX, _rng);
+        AlienShots.AddRange(Queen.NewShots);
+        Score += Queen.PointsEarned;
+        Effects.AddRange(Queen.NewEffects);
+
+        // Diving scouts crashing into the player
+        foreach (var escort in Queen.Escorts.Where(e => e.Alive && e.IsDiving))
+        {
+            if (escort.Hitbox.Intersects(Player.Hitbox))
+            {
+                escort.Alive = false;
+                Effects.Add(new Effect(escort.X, escort.Y, 0.25, escort.Type));
+                KillPlayer();
+                return;
+            }
+        }
+
+        // Catch the freed ship by flying into it
+        if (Queen.Falling != null && Queen.Falling.Hitbox.Intersects(Player.Hitbox))
+            Queen.CatchShip();
+
+        UpdateAlienShots(dt);
+        if (_gameOverTimer > 0 || _respawnTimer > 0) return;
+        CheckExtraLife();
+
+        if (Queen.IsDone) EndQueenPhase();
+    }
+
+    private void EndQueenPhase()
+    {
+        if (Queen == null) return;
+
+        string result = Queen.Outcome switch
+        {
+            QueenBoss.QueenOutcome.BonusWon => $"QUEEN BONUS {Queen.BonusPoints}",
+            QueenBoss.QueenOutcome.ShipCaught => $"NEW FIGHTER: {Sprites.CannonCount(Queen.Captive!)} CANNONS!",
+            QueenBoss.QueenOutcome.ShipLost => "FIGHTER LOST",
+            _ => "THE QUEEN ESCAPED",
+        };
+
+        if (Queen.Outcome == QueenBoss.QueenOutcome.ShipCaught)
+        {
+            Sprites.CurrentPlayer = Queen.Captive!;
+            Player.Reset();
+        }
+
+        Queen = null;
+        ClearPlayerShots();
+        AlienShots.Clear();
+
+        // Test mode: a new queen right away
+        if (GameConfig.QueenOnly)
+        {
+            StartQueenPhase();
+            ShowBanners(result, "QUEEN ARRIVED");
+        }
+        else
+        {
+            ShowBanners(result);
+        }
     }
 
     private void ClearPlayerShots()
@@ -507,6 +611,7 @@ public class GameWorld
 
         Fleet = null;
         Defense = null;
+        Queen = null;
         Squad = new DiverSquad(Level);
         Bunkers.Clear();      // no bunkers while the divers attack
         _diversShot = 0;

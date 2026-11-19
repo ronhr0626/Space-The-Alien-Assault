@@ -20,4 +20,7 @@ public static class GameConfig
 
     // Test mode: skip the divers and the fleet, play only the city defense (set by "dotnet run -- city")
     public static bool CityOnly { get; set; }
+
+    // Test mode: play only the jellyfish queen, again and again (set by "dotnet run -- queen")
+    public static bool QueenOnly { get; set; }=true;
 }

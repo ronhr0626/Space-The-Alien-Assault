@@ -114,6 +114,13 @@ public static class Sprites
         wave >= 4 ? PlayerTwin :
         Player;
 
+    // The next ship up, or null when you already fly the biggest one
+    public static Sprite? NextShip(Sprite ship) =>
+        ship == Player ? PlayerTwin :
+        ship == PlayerTwin ? PlayerTriple :
+        ship == PlayerTriple ? PlayerQuad :
+        null;
+
     // Number of cannons on a ship (used for the "NEW FIGHTER" banner)
     public static int CannonCount(Sprite ship) =>
         ship == PlayerQuad ? 4 :

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -195,6 +196,7 @@ public class GameCanvas : Control
             DrawBunkers(context, _world);
             DrawCityDefense(context, _world);
             DrawAliens(context, _world);
+            DrawQueen(context, _world);
             DrawUfo(context, _world);
             DrawPlayer(context, _world);
             DrawShots(context, _world);
@@ -339,6 +341,50 @@ public class GameCanvas : Control
             foreach (var alien in world.Fleet.Alive)
                 SpriteRenderer.Draw(context, alien.Frames[world.Fleet.Frame], alien.X, alien.Y, Sprites.AlienPixel, AlienBrush(alien.Type));
         }
+    }
+
+    // One brush per color in the queen's pixel art
+    private static readonly IBrush[] QueenBrushes = QueenArt.Palette.Select(Solid).ToArray();
+
+    // Part 4: the jellyfish queen, her scouts and the freed ship
+    private void DrawQueen(DrawingContext context, GameWorld world)
+    {
+        var q = world.Queen;
+        if (q == null) return;
+
+        if (q.IsVisible)
+        {
+            // The queen pixel by pixel, so the holes you shoot show up at once
+            foreach (var (row, col, length, color) in q.Runs)
+                context.FillRectangle(QueenBrushes[color], new Rect(q.X + col, q.Y + row, length, 1));
+
+            // What is inside the window: a captured ship or the word BONUS
+            if (q.Captive != null)
+            {
+                const double pixel = 2;
+                double w = q.Captive.Width * pixel;
+                double h = q.Captive.Height * pixel;
+                double sx = q.X + QueenBoss.WindowX + (QueenBoss.WindowWidth - w) / 2;
+                double sy = q.Y + QueenBoss.WindowY + (QueenBoss.WindowHeight - h) / 2;
+                SpriteRenderer.Draw(context, q.Captive, sx, sy, pixel, PlayerBrush, PlayerBodyBrush);
+            }
+            else
+            {
+                DrawText(context, "BONUS", 14, AlienShotBrush,
+                    q.X + QueenBoss.WindowX + QueenBoss.WindowWidth / 2, q.Y + QueenBoss.WindowY + 3, center: true);
+            }
+
+            // White flash on the pupil when it is hit
+            if (q.HitFlash > 0)
+                context.DrawEllipse(Brushes.White, null, new Point(q.X + QueenBoss.PupilCenterX, q.Y + QueenBoss.PupilCenterY), 4.5, 4.5);
+        }
+
+        foreach (var e in q.Escorts.Where(e => e.Alive))
+            SpriteRenderer.Draw(context, e.Frames[q.Frame], e.X, e.Y, Sprites.AlienPixel, AlienBrush(e.Type));
+
+        // The freed ship blinks while it falls
+        if (q.Falling != null && (int)(q.Falling.Y / 6) % 2 == 0)
+            SpriteRenderer.Draw(context, q.Falling.Sprite, q.Falling.X, q.Falling.Y, Sprites.PlayerPixel, PlayerBrush, PlayerBodyBrush);
     }
 
     private static IBrush AlienBrush(int type) => type switch
