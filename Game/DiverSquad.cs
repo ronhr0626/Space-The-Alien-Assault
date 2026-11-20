@@ -4,6 +4,8 @@ using System.Linq;
 
 namespace SpaceInvaders.Game;
 
+public enum ShieldType { None, Bubble, Armor }
+
 // One alien in the diving squad
 public class Diver
 {
@@ -17,6 +19,8 @@ public class Diver
     public double Y { get; set; }
     public bool Alive { get; set; } = true;
     public DiverState State { get; set; } = DiverState.Home;
+    public ShieldType Shield { get; set; } = ShieldType.None;
+    public int ShieldHits { get; set; }   // hits the shield can still take
 
     // Dive path
     public double DiveTime { get; set; }
@@ -60,6 +64,7 @@ public class Diver
 // The first part of every wave: a pyramid of aliens that sways at the top
 // and sends aliens diving down at the player one by one.
 // Wave 1 has rows of 5, 4, 3. Each new wave adds a wider row on top (6, 5, 4, 3 ...).
+// From wave 20: bubble shields on the pyramid and an armored bottom row of 6.
 public class DiverSquad
 {
     private const double SpacingX = 26;
@@ -68,6 +73,12 @@ public class DiverSquad
     private const double ReturnSpeed = 90;     // pixels per second when flying back to the pyramid
     private const int SmallestRow = 3;
     private const int MaxTopRow = 9;
+
+    // ---- Shields ----
+    private const int ShieldStartLevel = 20;   // first wave with shields
+    private const int ArmorRowSize = 6;        // armored bottom row from wave 20
+    public const int BubbleHits = 3;           // hits a bubble takes before it pops (then 1 more kills the alien)
+    public const int ArmorHits = 1;            // angled hits the armor takes (the last one also kills the alien)
 
     // ---- Difficulty tuning ----
     private const double OppositeSideChance = 0.5; // share of dives that go to the mirror side instead of at the player
@@ -91,24 +102,70 @@ public class DiverSquad
     {
         _level = level;
 
+        bool shields = level >= ShieldStartLevel;
         int topRow = Math.Min(4 + level, MaxTopRow); // wave 1 = 5, wave 2 = 6 ...
-        int rowCount = topRow - SmallestRow + 1;
 
+        // Row sizes from top to bottom. With shields the row of 3 is swapped for an armored row of 6.
+        var rows = new List<int>();
+        int smallest = shields ? SmallestRow + 1 : SmallestRow;
+        for (int n = topRow; n >= smallest; n--) rows.Add(n);
+        if (shields) rows.Add(ArmorRowSize);
+
+        int rowCount = rows.Count;
         for (int row = 0; row < rowCount; row++)
         {
-            int count = topRow - row;
+            int count = rows[row];
             int type = row == 0 ? 0 : row < rowCount - 1 ? 1 : 2; // top row = 30p, bottom row = 10p
             double rowWidth = (count - 1) * SpacingX;
 
             for (int i = 0; i < count; i++)
             {
                 var diver = new Diver(type, -rowWidth / 2 + i * SpacingX, row * SpacingY);
+                diver.Shield = ShieldFor(row, i, rowCount);
+                diver.ShieldHits = diver.Shield switch
+                {
+                    ShieldType.Bubble => BubbleHits,
+                    ShieldType.Armor => ArmorHits,
+                    _ => 0,
+                };
                 Divers.Add(diver);
             }
         }
 
         ResetDiveTimer(new Random());
         PlaceAtHome();
+    }
+
+    // Which shield an alien gets from its place in the pyramid
+    private ShieldType ShieldFor(int row, int col, int rowCount)
+    {
+        if (_level < ShieldStartLevel) return ShieldType.None;
+        if (row == rowCount - 1) return ShieldType.Armor;
+        if (_level == ShieldStartLevel)                   // wave 20: every other alien, to learn it
+            return (row + col) % 2 == 0 ? ShieldType.Bubble : ShieldType.None;
+        return ShieldType.Bubble;
+    }
+
+    // A player shot hit this diver. Returns true if the diver dies.
+    // Bubble: takes BubbleHits hits, then the next hit kills.
+    // Armor: straight hits bounce off, the last angled hit breaks it and kills.
+    public static bool TakeHit(Diver diver, bool angled)
+    {
+        switch (diver.Shield)
+        {
+            case ShieldType.Bubble:
+                diver.ShieldHits--;
+                if (diver.ShieldHits <= 0) diver.Shield = ShieldType.None;
+                return false;
+            case ShieldType.Armor:
+                if (!angled) return false;
+                diver.ShieldHits--;
+                if (diver.ShieldHits > 0) return false;
+                diver.Shield = ShieldType.None;
+                return true;
+            default:
+                return true;
+        }
     }
 
     // Difficulty per wave. Wave 1 is slow and gentle, then it speeds up.

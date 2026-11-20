@@ -20,7 +20,7 @@ public class GameWorld
     private const int DamagedCityBonus = 100;
 
     // Test: which wave a new game starts on (1 = normal)
-    private const int StartWave = 9;
+    private const int StartWave = 1;
 
     // Test mode "dotnet run -- queen": start on this wave, with the ship you would normally have there
     private const int QueenTestWave = 12;
@@ -70,6 +70,7 @@ public class GameWorld
     public List<Bullet> PlayerShots { get; } = new(); // the beams: 1 (X-Fighter), 2, 3 or 4 per volley
     public List<Crescent> Crescents { get; } = new(); // crescent waves (ship 4 from wave 14)
     private double _fireCooldown;
+    private readonly HashSet<Crescent> _straightCrescents = new(); // the middle crescent (no drift) bounces off armor
     public List<Bullet> AlienShots { get; } = new();
     public Ufo? Ufo { get; private set; }
     public List<Effect> Effects { get; } = new();
@@ -258,7 +259,9 @@ public class GameWorld
         else
         {
             Crescents.Add(new Crescent(style, Player.CenterX - 8, top + 2, -CrescentSpread));
-            Crescents.Add(new Crescent(style, Player.CenterX, top - 2, 0));
+            var middle = new Crescent(style, Player.CenterX, top - 2, 0);
+            Crescents.Add(middle);
+            _straightCrescents.Add(middle);
             Crescents.Add(new Crescent(style, Player.CenterX + 8, top + 2, CrescentSpread));
         }
         _fireCooldown = style.FireInterval;
@@ -279,19 +282,31 @@ public class GameWorld
             var c = Crescents[i];
             c.Update(dt);
             // A crescent makes a hole as wide as itself in the queen and the igloos
-            if (c.IsOffScreen || HitTarget(c.Hitbox, Math.Max(2.5, c.Width / 4)))
+            if (c.IsOffScreen || HitTarget(c.Hitbox, Math.Max(2.5, c.Width / 4), angled: !_straightCrescents.Contains(c)))
+            {
                 Crescents.RemoveAt(i);
+                _straightCrescents.Remove(c);
+            }
         }
     }
 
     // Checks what a player shot (bullet or crescent) hits. Returns true when it hit something.
     // craterRadius = size of the hole it makes in the queen.
-    private bool HitTarget(Hitbox shot, double craterRadius)
+    // angled = false only for the middle crescent, which bounces off armor.
+    private bool HitTarget(Hitbox shot, double craterRadius, bool angled = true)
     {
         // Hit a diver?
         var diver = Squad?.HitTest(shot);
         if (diver != null)
         {
+            // Shields: the bubble pops first, armor only breaks from an angled shot
+            var shieldBefore = diver.Shield;
+            if (!DiverSquad.TakeHit(diver, angled))
+            {
+                Effects.Add(new Effect(diver.X, diver.Y, 0.15, shieldBefore == ShieldType.Armor ? 5 : 4));
+                return true;   // the shot is used up, the diver lives
+            }
+
             diver.Alive = false;
             _diversShot++;
             Score += diver.Points;
@@ -305,6 +320,14 @@ public class GameWorld
         var alien = Fleet?.HitTest(shot);
         if (alien != null)
         {
+            // Shields: same rules as the diving squad
+            var fleetShield = Fleet!.ShieldOf(alien).Type;
+            if (!Fleet.TakeHit(alien, angled))
+            {
+                Effects.Add(new Effect(alien.X, alien.Y, 0.15, fleetShield == ShieldType.Armor ? 5 : 4));
+                return true;   // the shot is used up, the alien lives
+            }
+
             alien.Alive = false;
             Score += alien.Points;
             Effects.Add(new Effect(alien.X, alien.Y, 0.25, alien.Type));
@@ -507,6 +530,7 @@ public class GameWorld
     {
         PlayerShots.Clear();
         Crescents.Clear();
+        _straightCrescents.Clear();
     }
 
     private void UpdateSquad(double dt)

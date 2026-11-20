@@ -25,6 +25,7 @@ public class Whale
     public double HoverTimer { get; set; }  // > 0 while the whale stands still and fires at a city
     public double? TargetX { get; set; }    // where it will stop next (lowest lane only)
     public int LowPasses { get; set; }      // passes made in the lowest lane; after 2 it escapes
+    public int ShieldHits { get; set; }     // hits the bubble shield can still take (0 = no shield)
 
     public double Y => CityDefense.LaneY[Lane] - Height / 2;
     public double CenterX => X + Width / 2;
@@ -188,6 +189,7 @@ public class CityDefense
     private const double BeamSpeed = 200;
     private const double RaiderShotSpeed = 110;
     private const int LowPassesBeforeEscape = 2;
+    private const int ShieldStartLevel = 20;   // whales get bubble shields from this wave (not the gold one)
 
     // The three cannons. They all turn together and all fire at once.
     public static readonly double[] CannonX = { 40, 267, 600 };
@@ -348,6 +350,14 @@ public class CityDefense
 
             Shots.RemoveAt(i);
 
+            // Shield: the shot only weakens the bubble
+            if (whale.ShieldHits > 0)
+            {
+                whale.ShieldHits--;
+                NewEffects.Add(new Effect(shot.X - 6, shot.Y - 4, 0.15, 4));
+                continue;
+            }
+
             if (whale.Kind == Whale.WhaleKind.Gold)
             {
                 // The golden whale takes every whale on screen with it
@@ -379,7 +389,13 @@ public class CityDefense
         _spawnTimer = 1.0 + rng.NextDouble() * 1.2;
 
         int direction = rng.Next(2) == 0 ? 1 : -1;
-        Whales.Add(MakeWhale(direction, rng));
+        var whale = MakeWhale(direction, rng);
+
+        // From wave 20 every whale except the golden one has a bubble shield, as strong as the divers' bubbles
+        if (_level >= ShieldStartLevel && whale.Kind != Whale.WhaleKind.Gold)
+            whale.ShieldHits = DiverSquad.BubbleHits;
+
+        Whales.Add(whale);
         _spawned++;
     }
 

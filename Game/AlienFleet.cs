@@ -6,6 +6,7 @@ namespace SpaceInvaders.Game;
 
 // The whole group of aliens. They move together: sideways, and one step down at the edge.
 // The fewer aliens left, the faster they move.
+// From wave 20: bubble shields on the top row and armor on the bottom row.
 public class AlienFleet
 {
     public const int Columns = 11;
@@ -26,6 +27,14 @@ public class AlienFleet
     private const double StartDropPerLevel = 10;   // each wave starts this much lower
     private const int MaxStartDropLevels = 6;
 
+    // ---- Shields ----
+    private const int ShieldStartLevel = 20;   // same wave as the diving squad
+    private const int FleetBubbleHits = DiverSquad.BubbleHits * 2;   // fleet shields are twice as strong
+    private const int FleetArmorHits = DiverSquad.ArmorHits * 2;
+
+    // Shield and hits left for each alien that has one (aliens without a shield are not in here)
+    private readonly Dictionary<Alien, (ShieldType Type, int Hits)> _shields = new();
+
     private readonly int _level;
     private int _direction = 1; // 1 = right, -1 = left
     private double _stepTimer;
@@ -45,7 +54,14 @@ public class AlienFleet
         {
             int type = row == 0 ? 0 : row < 3 ? 1 : 2;
             for (int col = 0; col < Columns; col++)
-                Aliens.Add(new Alien(type, startX + col * SpacingX, startY + row * SpacingY));
+            {
+                var alien = new Alien(type, startX + col * SpacingX, startY + row * SpacingY);
+                Aliens.Add(alien);
+
+                if (level < ShieldStartLevel) continue;
+                if (row == 0) _shields[alien] = (ShieldType.Bubble, FleetBubbleHits);
+                else if (row == Rows - 1) _shields[alien] = (ShieldType.Armor, FleetArmorHits);
+            }
         }
     }
 
@@ -95,6 +111,29 @@ public class AlienFleet
         {
             foreach (var alien in Aliens) alien.X += StepX * _direction;
         }
+    }
+
+    // The shield on an alien and how many hits it has left (None, 0 if it has no shield)
+    public (ShieldType Type, int Hits) ShieldOf(Alien alien) =>
+        _shields.TryGetValue(alien, out var s) ? s : (ShieldType.None, 0);
+
+    // A player shot hit this alien. Returns true if the alien dies.
+    // Same rules as the diving squad, but twice as strong: bubble takes FleetBubbleHits hits, armor needs angled hits.
+    public bool TakeHit(Alien alien, bool angled)
+    {
+        if (!_shields.TryGetValue(alien, out var s)) return true;
+
+        if (s.Type == ShieldType.Armor && !angled) return false;   // straight hits bounce off
+
+        s.Hits--;
+        if (s.Hits > 0)
+        {
+            _shields[alien] = s;
+            return false;
+        }
+
+        _shields.Remove(alien);
+        return s.Type == ShieldType.Armor;   // armor breaks and kills, a popped bubble leaves the alien
     }
 
     // Returns the alien hit by a shot, or null

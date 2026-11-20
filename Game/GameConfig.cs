@@ -14,7 +14,7 @@ public static class GameConfig
 
     public const double SidePadding = 10;   // how close things may get to the screen edge
 
-    public const int StartLives = 3;
+    public const int StartLives = 2;
     public const int MaxLives = 4;          // you can never have more than this
     public const int ExtraLifeEvery = 5000; // points needed for an extra life
 

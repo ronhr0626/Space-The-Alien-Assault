@@ -72,6 +72,13 @@ public class GameCanvas : Control
     private static readonly IBrush HudDimBrush = new SolidColorBrush(Color.Parse("#9AA5B1"));
     private static readonly IBrush OverlayBrush = new SolidColorBrush(Color.Parse("#B0000000"));
 
+    // Diver shields (from wave 20)
+    private static readonly IBrush BubbleFillBrush = Solid("#20FAC775");
+    private static readonly IPen BubblePen = new Pen(Solid("#FAC775"), 1);
+    private static readonly IPen BubbleWeakPen = new Pen(Solid("#90FAC775"), 0.75, DashStyle.Dash);   // last hit left
+    private static readonly IBrush ArmorBrush = Solid("#888780");
+    private static readonly IPen ArmorPen = new Pen(Solid("#D3D1C7"), 0.75);
+
     // Effect colors, picked by Effect.ColorIndex
     private static readonly IBrush[] EffectBrushes =
     {
@@ -261,6 +268,14 @@ public class GameCanvas : Control
             var sprite = whale.Direction > 0 ? CityDefense.WhaleSprite : CityDefense.WhaleSpriteLeft;
             var colors = WhaleColors[(int)whale.Kind];
             SpriteRenderer.Draw(context, sprite, whale.X, whale.Y, Whale.Pixel, colors.Main, colors.Belly);
+
+            // Bubble shield around the whale (from wave 20), dashed when one hit is left
+            if (whale.ShieldHits > 0)
+            {
+                var pen = whale.ShieldHits >= 2 ? BubblePen : BubbleWeakPen;
+                var center = new Point(whale.X + Whale.Width / 2, whale.Y + Whale.Height / 2);
+                context.DrawEllipse(BubbleFillBrush, pen, center, Whale.Width * 0.62, Whale.Height * 0.95);
+            }
         }
 
         // The aliens the whales drop: dim and growing while they wait, full color when they attack
@@ -332,14 +347,49 @@ public class GameCanvas : Control
         if (world.Squad != null)
         {
             foreach (var diver in world.Squad.Alive)
+            {
                 SpriteRenderer.Draw(context, diver.Frames[world.Squad.Frame], diver.X, diver.Y, Sprites.AlienPixel, AlienBrush(diver.Type));
+                DrawShield(context, diver.Shield, diver.ShieldHits, diver.X, diver.Y, diver.Width, diver.Height);
+            }
         }
 
         // Part 2: the marching fleet
         if (world.Fleet != null)
         {
             foreach (var alien in world.Fleet.Alive)
+            {
                 SpriteRenderer.Draw(context, alien.Frames[world.Fleet.Frame], alien.X, alien.Y, Sprites.AlienPixel, AlienBrush(alien.Type));
+                var shield = world.Fleet.ShieldOf(alien);
+                DrawShield(context, shield.Type, shield.Hits, alien.X, alien.Y, alien.Width, alien.Height);
+            }
+        }
+    }
+
+    // Bubble around an alien, or an armor plate under it (used by the squad and the fleet)
+    private static void DrawShield(DrawingContext context, ShieldType shield, int hits, double x, double y0, double w, double h)
+    {
+        double cx = x + w / 2;
+        double cy = y0 + h / 2;
+
+        if (shield == ShieldType.Bubble)
+        {
+            double r = Math.Max(w, h) * 0.75;
+            var pen = hits >= 2 ? BubblePen : BubbleWeakPen;
+            context.DrawEllipse(BubbleFillBrush, pen, new Point(cx, cy), r, r);
+        }
+        else if (shield == ShieldType.Armor)
+        {
+            double y = y0 + h + 1;
+            var plate = new StreamGeometry();
+            using (var g = plate.Open())
+            {
+                g.BeginFigure(new Point(cx - w * 0.65, y), true);
+                g.LineTo(new Point(cx + w * 0.65, y));
+                g.LineTo(new Point(cx + w * 0.45, y + 3));
+                g.LineTo(new Point(cx - w * 0.45, y + 3));
+                g.EndFigure(true);
+            }
+            context.DrawGeometry(ArmorBrush, ArmorPen, plate);
         }
     }
 
