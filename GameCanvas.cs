@@ -150,6 +150,14 @@ public class GameCanvas : Control
         // In the menus the keys go to the buttons and the name box instead
         if (!IsRunning) return;
 
+        // Q while paused: quit the game (goes to the game over screen with the score so far)
+        if (IsPaused && e.PhysicalKey == PhysicalKey.Q)
+        {
+            e.Handled = true;
+            QuitGame();
+            return;
+        }
+
         _input.Press(e.PhysicalKey);
         e.Handled = true; // stops Space from clicking hidden buttons
     }
@@ -158,6 +166,15 @@ public class GameCanvas : Control
     {
         _input.Release(e.PhysicalKey);
         if (IsRunning) e.Handled = true;
+    }
+
+    private void QuitGame()
+    {
+        if (_world == null) return;
+        IsRunning = false;
+        IsPaused = false;
+        _input.Clear();
+        GameOver?.Invoke(_world.Score);
     }
 
     private void GameLoop()
@@ -622,6 +639,7 @@ public class GameCanvas : Control
         context.FillRectangle(OverlayBrush, new Rect(0, 0, GameConfig.Width, GameConfig.Height));
         DrawText(context, "PAUSED", 28, HudBrush, GameConfig.Width / 2, 140, center: true);
         DrawText(context, "Press P to continue", 11, HudDimBrush, GameConfig.Width / 2, 180, center: true);
+        DrawText(context, "Press Q to quit", 11, HudDimBrush, GameConfig.Width / 2, 198, center: true);
     }
 
     // Draws text in game coordinates. center = x is the middle of the text.
